@@ -669,6 +669,8 @@ class RoutingWakeLifecycleTests(unittest.TestCase):
             "@MainActor\nfinal class RoutingWakeRecovery {",
             "enum RoutingRequestReason: String, CaseIterable {",
             "enum AudioRoutingRequestPolicy {",
+            "struct BackendVolumeHandoff {",
+            "struct OutputVolumeState: Equatable, Sendable {",
             "public struct AudioDevice: Identifiable, Equatable {",
             "enum AudioOutputSelectionPolicy {",
             "enum DefaultOutputChangeAction: Equatable {",
@@ -682,6 +684,8 @@ class RoutingWakeLifecycleTests(unittest.TestCase):
         ))
         methods = "\n".join(extract(signature) for signature in (
             "    public var isRoutingOwned: Bool {",
+            "    func setBackendPreference(",
+            "    private func stageBlackHoleBeforeStoppingNative(",
             "    func enableEQRouting(",
             "    func disableEQRouting(persistEnabledState: Bool = true) {",
             "    func handleSystemEvent(_ event: SystemEvent) {",
@@ -741,6 +745,32 @@ class RoutingWakeLifecycleTests(unittest.TestCase):
     def test_sleep_cancels_pending_metadata_retry_without_losing_wake_intent(self):
         self.run_scenario("metadata-retry-sleep", backends=("native",))
 
+    def test_deferred_backend_switch_retries_with_original_volume_handoff(self):
+        self.run_scenario("metadata-retry-volume", backends=("native",))
+
+    def test_backend_switch_continues_after_unreadable_blackhole_volume(self):
+        self.run_scenario("unreadable-volume", backends=("blackHole",))
+
+    def test_native_to_blackhole_switch_prepares_and_routes_virtually_before_stopping(self):
+        self.run_scenario("stage-virtual", backends=("native",))
+
+    def test_failed_preflight_does_not_stop_current_native_playback(self):
+        self.run_scenario("virtual-volume-failure", backends=("native",))
+        self.run_scenario("virtual-route-failure", backends=("native",))
+
+    def test_fixed_volume_output_stays_virtual_until_native_retry_succeeds(self):
+        self.run_scenario("held-retry-success", backends=("blackHole",))
+
+    def test_failed_or_cancelled_native_retry_releases_virtual_output_once(self):
+        for scenario in ("held-retry-failure", "held-retry-cancel", "held-retry-removed", "held-retry-new-output"):
+            self.run_scenario(scenario, backends=("blackHole",))
+
+    def test_switch_back_to_blackhole_takes_over_virtual_output_and_preserves_mute(self):
+        self.run_scenario("held-retry-switch-back", backends=("blackHole",))
+
+    def test_switch_back_with_unreadable_held_level_does_not_expose_physical_output(self):
+        self.run_scenario("held-retry-unreadable-volume", backends=("blackHole",))
+
     TEMPLATE = r'''import Foundation
 
 public typealias AudioDeviceID = UInt32
@@ -796,11 +826,16 @@ final class CoreAudioEngine {
     func setEnabled(_ enabled: Bool) { isEnabled = enabled }
     func restoreDeviceSampleRates() { rateRestores += 1 }
 }
+struct NativeVolumeState { let level: Float; let isMuted: Bool }
+enum AudioRoutingBackendPreference: String { case automatic, native, blackHole }
 final class ProcessTapEngine { func stop() {} }
 final class NativeVolumeControl {
     static let shared = NativeVolumeControl()
     var stopCalls = 0
     func stop() { stopCalls += 1 }
+    static func needsSoftwareVolume(_ id: AudioDeviceID) -> Bool { true }
+    var transferVolume: NativeVolumeState?
+    func volumeState(for id: AudioDeviceID) -> NativeVolumeState? { transferVolume }
 }
 __DECLARATIONS__
 @MainActor final class Gate {
@@ -823,6 +858,11 @@ __DECLARATIONS__
     static var liveOutputs: [AudioDevice] = []
     var deviceChangeDebounceTask: Task<Void, Never>?
     var defaultOutputChangeTask: Task<Void, Never>?
+    static let backendPreferenceKey = "fixtureBackendPreference"
+    static var virtualVolumeAvailable = true
+    static var routingSteps: [String] = []
+    var virtualSwitchSucceeds = true
+    var backendPreference = AudioRoutingBackendPreference.blackHole
     var activeBackend = ActiveAudioRoutingBackend.blackHole
     var activeInputUID: String? = "blackhole"
     var activeOutputUID: String? = "physical"
@@ -836,7 +876,11 @@ __DECLARATIONS__
     var systemOutput = AudioDevice(id: 1, name: "BlackHole", uid: "blackhole")
     var hardwareReady = true
     var metadataUnavailable = false
+    var simulatesNativeRetry = false
+    var deferredVirtualIDs: [AudioDeviceID?] = []
+    var preparedVirtualVolumes: [OutputVolumeState?] = []
     var starts: [RoutingRequestReason] = []
+    var transferredVolumes: [NativeVolumeState?] = []
     var refreshCount = 0
     var outputRestores = 0
     var gate: Gate?
@@ -855,20 +899,44 @@ __DECLARATIONS__
             selectedUID: selectedOutputDevice?.uid, activeUID: activeOutputUID
         )
     }
+    static func readBlackHoleVolume(_ id: AudioDeviceID) -> NativeVolumeState? { nil }
+    static func outputVolumeState(for id: AudioDeviceID) -> OutputVolumeState? {
+        virtualVolumeAvailable ? OutputVolumeState(scalar: 0.25, isMuted: true) : nil
+    }
+    static func applyBlackHoleVolume(_ volume: NativeVolumeState, to id: AudioDeviceID) -> OutputVolumeState? {
+        routingSteps.append("prepareVirtual")
+        return virtualVolumeAvailable ? OutputVolumeState(scalar: 0.5, isMuted: volume.isMuted) : nil
+    }
+    func saveCurrentSystemOutputDevice() { originalSystemOutputDevice = systemOutput }
+    func setAsDefaultOutputDevice(_ device: AudioDevice) {
+        Self.routingSteps.append("select:" + device.uid)
+        if device.uid != "blackhole" || virtualSwitchSucceeds { systemOutput = device }
+    }
+    func updateStatus() {}
     func findBestPhysicalOutputDevice() -> AudioDevice? { AudioOutputSelectionPolicy.bestAvailable(in: outputDevices) }
     func removeBlackHoleVolumeListeners() {}
     @discardableResult
     func restoreOriginalSystemOutputDevice() -> AudioDevice? {
         outputRestores += 1
+        if simulatesNativeRetry, let originalSystemOutputDevice {
+            setAsDefaultOutputDevice(originalSystemOutputDevice)
+        }
         return originalSystemOutputDevice
     }
     func refreshDevices() async { refreshCount += 1; if let gate { await gate.wait() } }
     func startEQRouting(forceRestart: Bool, persistEnabledStateOnFailure: Bool,
                         reason: RoutingRequestReason, blackHoleSampleRate: Double?,
-                        allowMetadataRetry: Bool, onAttemptedOutput: (String) -> Void,
+                        allowMetadataRetry: Bool, volumeHandoff: BackendVolumeHandoff?,
+                        deferredVirtualOutputID: AudioDeviceID?,
+                        onAttemptedOutput: (String) -> Void,
                         onRetryableMetadataFailure: () -> Void,
                         onRollbackDefaultOutput: (String) -> Void) -> Bool {
         starts.append(reason)
+        Self.routingSteps.append("restart")
+        deferredVirtualIDs.append(deferredVirtualOutputID)
+        preparedVirtualVolumes.append(volumeHandoff?.preparedVirtualOutput?.volume)
+        if simulatesNativeRetry { activeBackend = .none }
+        transferredVolumes.append(preferredOutputDevice().flatMap { volumeHandoff?.volume(for: $0.uid) })
         if let target = preferredOutputDevice() { onAttemptedOutput(target.uid) }
         if metadataUnavailable {
             CoreAudioEngine.shared.stop()
@@ -878,7 +946,17 @@ __DECLARATIONS__
         guard hardwareReady else { return false }
         CoreAudioEngine.shared.isRunning = true
         CoreAudioEngine.shared.isEnabled = true
-        if activeBackend == .none { activeBackend = .blackHole }
+        if simulatesNativeRetry, backendPreference == .blackHole {
+            activeBackend = .blackHole
+            Self.routingSteps.append("blackHoleRunning")
+        } else if simulatesNativeRetry, let target = preferredOutputDevice() {
+            if deferredVirtualOutputID != systemOutput.id { setAsDefaultOutputDevice(target) }
+            activeBackend = .native
+            Self.routingSteps.append("nativeRunning")
+            if deferredVirtualOutputID == systemOutput.id { setAsDefaultOutputDevice(target) }
+        } else if activeBackend == .none {
+            activeBackend = .blackHole
+        }
         activeOutputUID = selectedOutputDevice?.uid
         return true
     }
@@ -1008,6 +1086,94 @@ __DECLARATIONS__
             try await waitUntil { !router.wakeRecovery.isSuspended }
             expect(router.starts == [.deviceRecovery, .wake] && core.isRunning, "Wake did not restart exactly once")
             expect(AudioEngine.shared.resolvedEnables == [true], "Wake did not resolve deferred enable")
+        case "stage-virtual", "virtual-volume-failure", "virtual-route-failure":
+            router.backendPreference = .native
+            router.systemOutput = router.selectedOutputDevice!
+            NativeVolumeControl.shared.transferVolume = NativeVolumeState(level: 0.25, isMuted: true)
+            AudioRouter.virtualVolumeAvailable = scenario != "virtual-volume-failure"
+            router.virtualSwitchSucceeds = scenario != "virtual-route-failure"
+            router.setBackendPreference(.blackHole)
+            if scenario == "stage-virtual" {
+                expect(AudioRouter.routingSteps == ["prepareVirtual", "select:blackhole", "restart"],
+                       "BlackHole must become the system output before stopping Native")
+                expect(router.backendPreference == .blackHole && core.isRunning,
+                       "Verified virtual handoff did not start")
+            } else {
+                expect(!AudioRouter.routingSteps.contains("restart") && router.backendPreference == .native &&
+                       core.isRunning && router.systemOutput.uid == "physical",
+                       "A preflight failure stopped the previous route")
+            }
+        case "unreadable-volume":
+            router.setBackendPreference(.native)
+            expect(router.backendPreference == .native && router.starts == [.backendPreferenceChanged],
+                   "Failed volume read blocked switching away from BlackHole")
+            expect(DiagnosticEventStore.shared.events.contains("routing.volumeHandoff.skipped"),
+                   "Failed volume read was not recorded")
+            expect(router.transferredVolumes.count == 1 && router.transferredVolumes[0] == nil,
+                   "No volume should be transferred after a failed read")
+        case "held-retry-success", "held-retry-failure", "held-retry-cancel", "held-retry-removed",
+             "held-retry-new-output", "held-retry-switch-back", "held-retry-unreadable-volume":
+            router.simulatesNativeRetry = true
+            router.metadataUnavailable = true
+            AudioRouter.virtualVolumeAvailable = scenario != "held-retry-unreadable-volume"
+            AudioRouter.liveOutputs = router.outputDevices
+            router.setBackendPreference(.native)
+            expect(router.metadataRetry.isPending && router.outputRestores == 0 && router.systemOutput.uid == "blackhole",
+                   "Retry exposed the physical device before a Native engine was running")
+            if scenario == "held-retry-cancel" {
+                router.disableEQRouting()
+            } else if scenario == "held-retry-removed" {
+                AudioRouter.liveOutputs = []
+            } else if scenario == "held-retry-new-output" {
+                router.systemOutput = AudioDevice(id: 3, name: "HDMI", uid: "new")
+                router.metadataRetry.cancel()
+            } else if scenario == "held-retry-success" {
+                router.metadataUnavailable = false
+            } else if scenario == "held-retry-switch-back" {
+                AudioRouter.virtualVolumeAvailable = false
+                router.metadataUnavailable = false
+                router.setBackendPreference(.blackHole)
+            } else if scenario == "held-retry-unreadable-volume" {
+                router.setBackendPreference(.blackHole)
+                expect(router.metadataRetry.isPending && router.backendPreference == .native &&
+                       router.outputRestores == 0 && router.systemOutput.uid == "blackhole",
+                       "Unreadable volume caused direct output instead of leaving the protected retry in place")
+                router.disableEQRouting()
+            }
+            try await waitUntil { !router.metadataRetry.isPending }
+            if scenario == "held-retry-success" {
+                expect(router.deferredVirtualIDs == [1, 1], "Repeat did not inherit virtual output")
+                expect(AudioRouter.routingSteps == ["restart", "restart", "nativeRunning", "select:physical"],
+                       "Retry must start Native before choosing the physical device")
+                expect(router.outputRestores == 0 && core.isRunning, "Successful retry restored the fallback")
+            } else if scenario == "held-retry-switch-back" {
+                expect(router.backendPreference == .blackHole && router.systemOutput.uid == "blackhole" &&
+                       router.outputRestores == 0 && core.isRunning, "Switch back exposed physical output")
+                expect(AudioRouter.routingSteps == ["restart", "restart", "blackHoleRunning"],
+                       "Switch back changed the system output")
+                expect(router.preparedVirtualVolumes.last??.scalar == 0.25 &&
+                       router.preparedVirtualVolumes.last??.isMuted == true, "Switch back discarded held mute or level")
+            } else if scenario == "held-retry-new-output" {
+                expect(router.outputRestores == 0 && router.systemOutput.uid == "new",
+                       "Cancellation overwrote a newer output choice")
+            } else {
+                expect(router.outputRestores == 1 && router.systemOutput.uid == "physical" && !core.isRunning,
+                       "Failed or cancelled retry left a silent virtual output behind")
+            }
+        case "metadata-retry-volume":
+            router.metadataUnavailable = true
+            AudioRouter.liveOutputs = router.outputDevices
+            let handoff = BackendVolumeHandoff(outputUID: "physical", volume: NativeVolumeState(level: 0.25, isMuted: true))
+            expect(!router.enableEQRouting(reason: .backendPreferenceChanged, volumeHandoff: handoff),
+                   "Unavailable metadata reported success")
+            expect(router.metadataRetry.isPending, "Metadata retry was not pending")
+            router.metadataUnavailable = false
+            try await waitUntil { !router.metadataRetry.isPending }
+            expect(router.starts == [.backendPreferenceChanged, .backendPreferenceChanged] && core.isRunning,
+                   "Deferred switch did not retry once")
+            expect(router.transferredVolumes.count == 2, "Missing volume snapshots")
+            expect(router.transferredVolumes.allSatisfy { $0?.level == 0.25 && $0?.isMuted == true },
+                   "Retry lost the verified volume or mute")
         case "wake-failure":
             router.handleSystemEvent(.willSleep)
             router.hardwareReady = false

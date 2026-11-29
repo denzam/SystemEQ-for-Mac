@@ -13,6 +13,15 @@ nonisolated struct NativeVolumeState {
         self.isMuted = isMuted
     }
 
+    init?(decibels: Float, isMuted: Bool) {
+        guard decibels.isFinite, decibels <= 0 else { return nil }
+        self.init(level: powf(10, decibels / 40), isMuted: isMuted)
+    }
+
+    var decibels: Float? {
+        level > 0 ? 40 * log10f(level) : nil
+    }
+
     var gain: Float {
         isMuted ? 0 : level * level
     }
@@ -191,13 +200,22 @@ final class NativeVolumeControl: ObservableObject {
         ) { [weak self] _ in self?.refreshKeyboardCapture() }
     }
 
-    func prepare(outputID: AudioDeviceID, uid: String, needsSoftwareVolume: Bool) -> Float {
+    func volumeState(for outputID: AudioDeviceID) -> NativeVolumeState? {
+        isAvailable && self.outputID == outputID ? state : nil
+    }
+
+    func prepare(
+        outputID: AudioDeviceID,
+        uid: String,
+        needsSoftwareVolume: Bool,
+        transferredVolume: NativeVolumeState? = nil
+    ) -> Float {
         stop()
         guard needsSoftwareVolume else { return 1 }
         self.outputID = outputID
         stateKey = "nativeVolume." + uid
         let saved = stateKey.flatMap { defaults.dictionary(forKey: $0) }
-        state = NativeVolumeState(
+        state = transferredVolume ?? NativeVolumeState(
             level: (saved?["level"] as? NSNumber)?.floatValue ?? 1,
             isMuted: saved?["muted"] as? Bool ?? false
         )
@@ -207,13 +225,17 @@ final class NativeVolumeControl: ObservableObject {
         return state.gain
     }
 
-    func activate(gainChange: @escaping (Float) -> Void) {
+    func activate(persistVolume: Bool = false, gainChange: @escaping (Float) -> Void) {
         guard isAvailable else { return }
         retryGeneration &+= 1
         let generation = retryGeneration
         retryTimer?.cancel()
         self.gainChange = gainChange
-        gainChange(state.gain)
+        if persistVolume {
+            publishGain()
+        } else {
+            gainChange(state.gain)
+        }
         refreshKeyboardCapture()
         retryTimer = retryScheduler { [weak self] in
             guard let self, retryGeneration == generation else { return }

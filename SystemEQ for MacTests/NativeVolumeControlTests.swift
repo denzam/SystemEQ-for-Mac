@@ -203,6 +203,109 @@ final class NativeVolumeControlTests: XCTestCase {
         XCTAssertEqual(control.state.level, 0.9375)
     }
 
+    func testBackendHandoffConvertsLinearAmplitudeAndKeepsMutedLevel() throws {
+        for level: Float in [0.0625, 0.4375, 0.5, 1] {
+            let sent = NativeVolumeState(level: level, isMuted: true)
+            let decibels = try XCTUnwrap(sent.decibels)
+            let received = try XCTUnwrap(NativeVolumeState(decibels: decibels, isMuted: true))
+            XCTAssertEqual(received.level, level, accuracy: 0.000001)
+            XCTAssertEqual(received.gain, 0)
+            XCTAssertEqual(decibels, 20 * log10f(level * level), accuracy: 0.00001)
+        }
+        XCTAssertNil(NativeVolumeState(level: 0).decibels)
+        XCTAssertNil(NativeVolumeState(decibels: .nan, isMuted: false))
+        XCTAssertNil(NativeVolumeState(decibels: .infinity, isMuted: false))
+        XCTAssertNil(NativeVolumeState(decibels: 2, isMuted: false))
+    }
+
+    func testBackendHandoffIsBoundToOutputAndPersistsOnlyAfterActivation() throws {
+        let name = "NativeVolumeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let control = NativeVolumeControl(
+            defaults: defaults, capture: Capture(), isCurrentOutput: { _ in true },
+            isTrusted: { true }, retryScheduler: { _ in AnyCancellable {} }, recordStatus: { _ in }, hud: HUD()
+        )
+        let handoff = BackendVolumeHandoff(outputUID: "A", volume: NativeVolumeState(level: 0.5, isMuted: true))
+        XCTAssertNil(handoff.volume(for: "B"))
+        let transferred = try XCTUnwrap(handoff.volume(for: "A"))
+        XCTAssertEqual(control.prepare(
+            outputID: 1, uid: "A", needsSoftwareVolume: true, transferredVolume: transferred
+        ), 0)
+        XCTAssertNil(defaults.dictionary(forKey: "nativeVolume.A"))
+        XCTAssertNil(control.volumeState(for: 2))
+        control.stop()
+        XCTAssertNil(control.volumeState(for: 1))
+        XCTAssertEqual(control.prepare(outputID: 1, uid: "A", needsSoftwareVolume: true), 1)
+
+        _ = control.prepare(outputID: 1, uid: "A", needsSoftwareVolume: true, transferredVolume: transferred)
+        control.activate(persistVolume: true) { XCTAssertEqual($0, 0) }
+        XCTAssertEqual(control.prepare(outputID: 1, uid: "A", needsSoftwareVolume: true), 0)
+        XCTAssertEqual(control.state.level, 0.5)
+        XCTAssertTrue(control.state.isMuted)
+    }
+
+    func testBlackHoleHandoffChecksReadbackAndPreservesMute() throws {
+        let start = try XCTUnwrap(OutputVolumeState(scalar: 0.75, isMuted: false))
+        let sent = NativeVolumeState(level: 0.4375, isMuted: true)
+        var current = start
+        var requested: Float?
+        let accepted = BlackHoleGainStaging.prepareTransferredVolume(
+            sent, read: { current }, readDecibels: { requested },
+            writeDecibels: { requested = $0; return true },
+            write: { target, _ in current = target; return true }
+        )
+        XCTAssertEqual(requested, sent.decibels)
+        XCTAssertEqual(accepted?.scalar, 0.75)
+        XCTAssertEqual(accepted?.isMuted, true)
+
+        for (canWrite, observed) in [(false, sent.decibels), (true, nil), (true, 0)] {
+            XCTAssertNil(BlackHoleGainStaging.prepareTransferredVolume(
+                sent, read: { start }, readDecibels: { observed },
+                writeDecibels: { _ in canWrite },
+                write: { _, _ in XCTFail("Unverified level cannot be applied"); return true }
+            ))
+        }
+        XCTAssertNil(BlackHoleGainStaging.prepareTransferredVolume(
+            sent, read: { start }, readDecibels: { sent.decibels },
+            writeDecibels: { _ in true }, write: { _, _ in true }
+        ))
+        let zero = BlackHoleGainStaging.prepareTransferredVolume(
+            NativeVolumeState(level: 0), read: { current }, readDecibels: { nil },
+            writeDecibels: { _ in XCTFail("Zero uses the slider minimum"); return false },
+            write: { target, _ in current = target; return true }
+        )
+        XCTAssertEqual(zero?.scalar, 0)
+        XCTAssertEqual(zero?.isMuted, false)
+    }
+
+    func testBlackHoleHandoffSupportsHardwareWithoutMuteMetadata() throws {
+        var state = try XCTUnwrap(OutputVolumeState(scalar: 0.75, isMuted: nil))
+        let restored = try XCTUnwrap(BlackHoleGainStaging.transferredNativeVolume(state) { -12 })
+        XCTAssertEqual(restored.gain, powf(10, -12 / 20), accuracy: 0.000001)
+        XCTAssertFalse(restored.isMuted)
+        XCTAssertNil(BlackHoleGainStaging.transferredNativeVolume(state) { nil })
+        let silent = BlackHoleGainStaging.prepareTransferredVolume(
+            NativeVolumeState(level: 0.5, isMuted: true), read: { state },
+            readDecibels: { nil }, writeDecibels: { _ in XCTFail("Mute fallback must stay silent"); return false },
+            write: { target, _ in state = target; return true }
+        )
+        XCTAssertEqual(silent?.scalar, 0)
+        XCTAssertNil(silent?.isMuted)
+    }
+
+    func testBlackHoleHandoffBelowDriverFloorChoosesSilenceWithoutFailing() throws {
+        var state = try XCTUnwrap(OutputVolumeState(scalar: 0.75, isMuted: false))
+        let volume = NativeVolumeState(level: 0.02, isMuted: true)
+        let result = BlackHoleGainStaging.prepareTransferredVolume(
+            volume, minimumDecibels: -64, read: { state },
+            readDecibels: { nil }, writeDecibels: { _ in XCTFail("Driver would clamp the level"); return false },
+            write: { target, _ in state = target; return true }
+        )
+        XCTAssertEqual(result?.scalar, 0)
+        XCTAssertEqual(result?.isMuted, true)
+    }
+
     func testRestartRestoresGainBeforeActivationAndDevicesKeepSeparateState() throws {
         let name = "NativeVolumeTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
