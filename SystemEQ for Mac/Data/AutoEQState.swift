@@ -112,9 +112,12 @@ final class AutoEQState: ObservableObject {
     @Published private(set) var preampDB: Double?
     @Published private(set) var importNeedsApply = false
     @Published private(set) var importCurveEdited = false
+    @Published private(set) var fixedApplySelected = false
     @Published private(set) var isImporting = false
     @Published private(set) var importError: AutoEQImportError?
+    @Published private(set) var playbackRestoreToken = UUID()
     @Published private var directPreview: (AutoEQImportedPreset, Identity)?
+    private var retainedDirectPreview: (AutoEQImportedPreset, Identity)?
 
     private let engine: Engine
     private let defaults: UserDefaults
@@ -207,8 +210,10 @@ final class AutoEQState: ObservableObject {
     }
 
     @discardableResult
-    func beginRequest() -> Request {
+    func beginRequest(preservePlayback: Bool = false) -> Request {
+        let previousDirect = directPreview ?? retainedDirectPreview
         cancelPending()
+        if preservePlayback { retainedDirectPreview = previousDirect }
         let request = Request(
             generation: generation,
             session: session,
@@ -230,9 +235,8 @@ final class AutoEQState: ObservableObject {
             abs(request.sampleRate - sampleRate()) < 1
     }
 
-    func fetch(session expectedSession: UUID? = nil, _ operation: @escaping (Request) async -> Void) async {
-        guard isActive, hasCurrentOutputContext, expectedSession == nil || expectedSession == session else { return }
-        let request = beginRequest()
+    func fetch(_ request: Request, _ operation: @escaping (Request) async -> Void) async {
+        guard isCurrent(request) else { finishInvalidRequest(request); return }
         let task = Task { await operation(request) }
         fetchTask = task
         await task.value
@@ -244,8 +248,16 @@ final class AutoEQState: ObservableObject {
         if !isCurrent(request) {
             cancelPending()
         } else if prepareTask == nil {
+            recoverDirectPreview()
             isImporting = false
         }
+    }
+
+    private func recoverDirectPreview() {
+        defer { retainedDirectPreview = nil }
+        guard let preview = retainedDirectPreview, let filters = preview.0.directFilters,
+              filters == engine.directFilters(), preview.1 == appliedIdentity else { return }
+        directPreview = preview
     }
 
     func report(_ error: Error, request: Request? = nil) {
@@ -260,13 +272,16 @@ final class AutoEQState: ObservableObject {
         preservePlayback: Bool,
         request existingRequest: Request? = nil
     ) {
-        let request = existingRequest ?? beginRequest()
+        let request = existingRequest ?? beginRequest(preservePlayback: preservePlayback)
         guard isCurrent(request) else { finishInvalidRequest(request); return }
         prepareTask?.cancel()
         debounceTask?.cancel()
         isImporting = true
         importError = nil
-        directPreview = input.directFilters == nil ? nil : (input, identity)
+        let newDirectPreview = !preservePlayback && input.directFilters != nil &&
+            (preparedImport?.input != input || previewIdentity != identity)
+        if newDirectPreview { fixedApplySelected = false }
+        if !preservePlayback { directPreview = input.directFilters.map { _ in (input, identity) } }
         let prepare = prepare
         prepareTask = Task { [weak self] in
             do {
@@ -274,20 +289,34 @@ final class AutoEQState: ObservableObject {
                 try Task.checkCancellation()
                 guard let self, isCurrent(request) else { self?.finishInvalidRequest(request); return }
                 let result = prepared.result(for: bandMode.audioEngineMode)
+                let preservingDirect = preservePlayback &&
+                    engine.directFilters() != nil &&
+                    engine.directFilters() == input.directFilters
                 let safePreamp: Double
-                if preservePlayback {
+                if preservingDirect {
+                    appliedBassBoost = 0
+                    bassBoost = 0
+                    fixedApplySelected = false
+                    safePreamp = Double(engine.preamp())
+                } else if preservePlayback {
                     safePreamp = Double(engine.preamp())
                     bassBoost = appliedBassBoost
                 } else {
-                    guard let safe = preparedPreamp(result) else { throw AutoEQImportError.insufficientHeadroom }
+                    let boost = newDirectPreview ? 0 : bassBoost
+                    guard let safe = preparedPreamp(result, bassBoost: boost) else {
+                        throw AutoEQImportError.insufficientHeadroom
+                    }
                     safePreamp = safe
+                    bassBoost = boost
                 }
+                directPreview = input.directFilters.map { _ in (input, identity) }
+                retainedDirectPreview = nil
                 preparedImport = prepared
                 previewIdentity = identity
-                importCurveEdited = preservePlayback
+                importCurveEdited = preservePlayback && !preservingDirect
                 parsed = input.displayBands.isEmpty ? [ParsedBand(freq: 1000, gain: 0)] : input.displayBands
                 preampDB = safePreamp
-                mapped = preservePlayback ? playbackMapping() : fittedMapping()
+                mapped = (preservePlayback && !preservingDirect) ? playbackMapping() : fittedMapping()
                 importNeedsApply = !preservePlayback && playback() != request.previousPlayback
                 isImporting = false
                 prepareTask = nil
@@ -297,6 +326,20 @@ final class AutoEQState: ObservableObject {
             } catch {
                 guard let self else { return }
                 if isCurrent(request) {
+                    if preservePlayback {
+                        recoverDirectPreview()
+                    } else if input.directFilters != nil {
+                        importCurveEdited = false
+                        if newDirectPreview {
+                            preparedImport = nil
+                            mapped = []
+                            bassBoost = 0
+                            previewIdentity = identity
+                            parsed = input.displayBands
+                            preampDB = input.preamp
+                            importNeedsApply = false
+                        }
+                    }
                     report(error, request: request)
                     isImporting = false
                     prepareTask = nil
@@ -322,6 +365,7 @@ final class AutoEQState: ObservableObject {
         debounceTask = nil
         currentRequest = nil
         directPreview = nil
+        retainedDirectPreview = nil
         isImporting = false
     }
 
@@ -371,24 +415,49 @@ final class AutoEQState: ObservableObject {
         appliedIdentity = json.data(using: .utf8).flatMap { try? JSONDecoder().decode(Identity.self, from: $0) }
         previewIdentity = appliedIdentity
         preparedImport = nil
-        directPreview = nil
         importNeedsApply = false
-        importCurveEdited = true
-        bassBoost = appliedBassBoost
+        fixedApplySelected = false
         bandMode = BandMode(audioEngineMode: engine.mode())
         preampDB = Double(engine.preamp())
-        mapped = playbackMapping()
-        parsed = appliedIdentity == nil ? [] : [ParsedBand(freq: 1000, gain: 0)]
+        if let directFilters = engine.directFilters(),
+           AutoEQSourceFilter.validDirect(directFilters),
+           let identity = appliedIdentity {
+            let directInput = AutoEQImportedPreset(
+                response: .parametric(directFilters),
+                preamp: Double(engine.preamp())
+            )
+            directPreview = (directInput, identity)
+            importCurveEdited = false
+            appliedBassBoost = 0
+            bassBoost = 0
+            mapped = playbackMapping()
+            parsed = directInput.displayBands
+        } else {
+            directPreview = nil
+            importCurveEdited = true
+            bassBoost = appliedBassBoost
+            mapped = playbackMapping()
+            parsed = appliedIdentity == nil ? [] : [ParsedBand(freq: 1000, gain: 0)]
+        }
         lastPlayback = playback()
+        playbackRestoreToken = UUID()
     }
 
     func synchronizePlayback() {
         environmentChanged()
         let current = playback()
-        guard current != lastPlayback else { return }
+        let previous = lastPlayback
+        guard current != previous else { return }
         lastPlayback = current
         guard !isImporting, !importNeedsApply else { return }
         debounceTask?.cancel()
+        if current.directFilters != nil,
+           current.directFilters == previous.directFilters,
+           current.gains == previous.gains,
+           current.mode == previous.mode {
+            preampDB = Double(current.preamp)
+            return
+        }
         bassBoost = appliedBassBoost
         bandMode = BandMode(audioEngineMode: current.mode)
         preampDB = Double(current.preamp)
@@ -415,7 +484,7 @@ final class AutoEQState: ObservableObject {
             .map { MappedBand(center: Double($0.0), gain: Double($0.1)) }
     }
 
-    private func preparedPreamp(_ result: AutoEQFitResult) -> Double? {
+    private func preparedPreamp(_ result: AutoEQFitResult, bassBoost: Double) -> Double? {
         let mode = bandMode.audioEngineMode
         let gains = zip(mode.frequencies, result.gains).map {
             $0.1 + Float(BassBoostCurve.gain(at: Double($0.0), amount: bassBoost))
@@ -430,6 +499,7 @@ final class AutoEQState: ObservableObject {
         if isImporting { cancelPending() }
         debounceTask?.cancel()
         let needsReview = importNeedsApply
+        fixedApplySelected = true
         bandMode = mode
         engine.setMode(mode.audioEngineMode)
         if let preparedImport {
@@ -437,7 +507,7 @@ final class AutoEQState: ObservableObject {
             mapped = fittedMapping()
             preampDB = Double(result.preamp)
             importCurveEdited = false
-            guard let safe = preparedPreamp(result) else {
+            guard let safe = preparedPreamp(result, bassBoost: bassBoost) else {
                 importNeedsApply = true
                 report(AutoEQImportError.insufficientHeadroom)
                 return
@@ -517,7 +587,8 @@ final class AutoEQState: ObservableObject {
         let hasMatchingFit = preparedImport?.input == input
         importError = nil
         importNeedsApply = false
-        importCurveEdited = !hasMatchingFit
+        importCurveEdited = false
+        fixedApplySelected = false
         previewIdentity = identity
         appliedIdentity = identity
         appliedBassBoost = 0
@@ -544,6 +615,12 @@ final class AutoEQState: ObservableObject {
         lastPlayback = playback()
         if !engine.enabled() { engine.enable() }
         return true
+    }
+
+    @discardableResult
+    func applyFixed() -> Bool {
+        fixedApplySelected = true
+        return apply()
     }
 
     @discardableResult

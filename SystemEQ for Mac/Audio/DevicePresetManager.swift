@@ -52,14 +52,33 @@ final class DevicePresetManager: ObservableObject {
 
     /// Стежити за зміною пристрою виводу. Викликається один раз з AppStartup.
     func bind() {
-        cancellable = AudioRouter.shared.$selectedOutputDevice
-            .compactMap(\.?.uid)
+        bind(
+            outputUIDs: AudioRouter.shared.$selectedOutputDevice.map(\.?.uid).eraseToAnyPublisher(),
+            engine: .shared
+        )
+    }
+
+    func bind(outputUIDs: AnyPublisher<String?, Never>, engine: AudioEngine) {
+        cancellable?.cancel()
+        var hasSeeded = false
+        cancellable = outputUIDs
+            .compactMap(\.self)
             .removeDuplicates()
-            .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] uid in
-                self?.outputChanged(to: uid)
+                guard let self else { return }
+                if !hasSeeded {
+                    hasSeeded = true
+                    seedOutputContext(for: uid)
+                } else {
+                    outputChanged(to: uid, engine: engine)
+                }
             }
+    }
+
+    private func seedOutputContext(for uid: String) {
+        outputRevision += 1
+        outputContext = OutputContext(outputUID: uid, revision: outputRevision)
     }
 
     // MARK: - Recording

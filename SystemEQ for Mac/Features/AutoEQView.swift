@@ -108,9 +108,13 @@ struct AutoEQView: View {
         guard let kind = indexStatusRaw else { return nil }
         switch kind {
         case let .updated(count, ts):
-            return String(format: localization.localized(.indexUpdated), count, formatIndexAge(ts))
+            return String(format: localization.localized(.indexUpdated), Int32(clamping: count), formatIndexAge(ts))
         case let .updatedNow(count):
-            return String(format: localization.localized(.indexUpdated), count, localization.localized(.indexToday))
+            return String(
+                format: localization.localized(.indexUpdated),
+                Int32(clamping: count),
+                localization.localized(.indexToday)
+            )
         case .updating:
             return localization.localized(.updatingIndex)
         case .building:
@@ -204,6 +208,13 @@ struct AutoEQView: View {
             isSearching = false
         }
         .onReceive(presetState.$importError.compactMap(\.self)) { showImportError($0) }
+        .onReceive(presetState.$playbackRestoreToken.dropFirst()) { _ in
+            let session = presetState.sessionToken
+            DispatchQueue.main.async {
+                guard presetState.isOpen(session) else { return }
+                restoreLastAppliedPresetUI()
+            }
+        }
         .onReceive(CoreAudioEngine.shared.$eqResponseRevision.receive(on: RunLoop.main)) { _ in
             appliedResponse = CoreAudioEngine.shared.activeLinearResponse
             appliedDirectPreamp = CoreAudioEngine.shared.appliedDirectPreamp
@@ -559,13 +570,22 @@ struct AutoEQView: View {
         }
     }
 
-    private var hasIntentionalFixedEdits: Bool {
-        if presetState.importCurveEdited || abs(presetState.bassBoost) > 1e-4 {
+    static func hasIntentionalFixedEdits(
+        importCurveEdited: Bool,
+        bassBoost: Double,
+        bandMode: BandMode,
+        mapped: [MappedBand],
+        preparedImport: AutoEQPreparedPreset?
+    ) -> Bool {
+        if mapped.isEmpty {
+            return false
+        }
+        if importCurveEdited || abs(bassBoost) > 1e-4 {
             return true
         }
-        if let prepared = presetState.preparedImport {
-            let fitted = prepared.result(for: presetState.bandMode.audioEngineMode).gains
-            let current = presetState.mapped.map { Float($0.gain) }
+        if let preparedImport {
+            let fitted = preparedImport.result(for: bandMode.audioEngineMode).gains
+            let current = mapped.map { Float($0.gain) }
             if current != fitted {
                 return true
             }
@@ -573,8 +593,44 @@ struct AutoEQView: View {
         return false
     }
 
+    static func shouldPrimaryApplyDirect(
+        canApplyDirect: Bool,
+        fixedApplySelected: Bool,
+        importCurveEdited: Bool,
+        bassBoost: Double,
+        bandMode: BandMode,
+        mapped: [MappedBand],
+        preparedImport: AutoEQPreparedPreset?
+    ) -> Bool {
+        canApplyDirect && !fixedApplySelected && !hasIntentionalFixedEdits(
+            importCurveEdited: importCurveEdited,
+            bassBoost: bassBoost,
+            bandMode: bandMode,
+            mapped: mapped,
+            preparedImport: preparedImport
+        )
+    }
+
+    private var hasIntentionalFixedEdits: Bool {
+        Self.hasIntentionalFixedEdits(
+            importCurveEdited: presetState.importCurveEdited,
+            bassBoost: presetState.bassBoost,
+            bandMode: presetState.bandMode,
+            mapped: presetState.mapped,
+            preparedImport: presetState.preparedImport
+        )
+    }
+
     private var shouldPrimaryApplyDirect: Bool {
-        presetState.canApplyDirect && !hasIntentionalFixedEdits
+        Self.shouldPrimaryApplyDirect(
+            canApplyDirect: presetState.canApplyDirect,
+            fixedApplySelected: presetState.fixedApplySelected,
+            importCurveEdited: presetState.importCurveEdited,
+            bassBoost: presetState.bassBoost,
+            bandMode: presetState.bandMode,
+            mapped: presetState.mapped,
+            preparedImport: presetState.preparedImport
+        )
     }
 
     private var isPrimaryApplyDisabled: Bool {
@@ -935,13 +991,13 @@ struct AutoEQView: View {
         } else if days == 1 {
             return localization.localized(.indexYesterday)
         } else if days < 7 {
-            return String(format: localization.localized(.indexDaysAgo), days)
+            return String(format: localization.localized(.indexDaysAgo), Int32(clamping: days))
         } else if days < 30 {
             let weeks = days / 7
-            return String(format: localization.localized(.indexWeeksAgo), weeks)
+            return String(format: localization.localized(.indexWeeksAgo), Int32(clamping: weeks))
         } else {
             let months = days / 30
-            return String(format: localization.localized(.indexMonthsAgo), months)
+            return String(format: localization.localized(.indexMonthsAgo), Int32(clamping: months))
         }
     }
 
@@ -1375,9 +1431,9 @@ struct AutoEQView: View {
 
     @MainActor
     private func importCandidate(_ candidate: SearchCandidate, preservePlayback: Bool = false) {
-        let session = presetState.sessionToken
+        let request = presetState.beginRequest(preservePlayback: preservePlayback)
         Task {
-            await presetState.fetch(session: session) { request in
+            await presetState.fetch(request) { request in
                 await fetchCandidate(candidate, preservePlayback: preservePlayback, request: request)
             }
         }
@@ -1389,7 +1445,6 @@ struct AutoEQView: View {
         preservePlayback: Bool,
         request: AutoEQState.Request
     ) async {
-        defer { presetState.finishFetch(request) }
         guard presetState.isCurrent(request) else { return }
         searchError = nil
         if let cached = legacyRepository.cachedImport(for: candidate.path) {
@@ -1464,7 +1519,7 @@ struct AutoEQView: View {
     /// відновленні при старті та завантаженні з обраних.
     @discardableResult
     private func applyCustomPreset(text: String, name: String, persist: Bool, autoApply: Bool) -> Bool {
-        let request = presetState.beginRequest()
+        let request = presetState.beginRequest(preservePlayback: !autoApply)
         do {
             let input = try AutoEQImportParser.parse(text)
             startPreparedImport(
@@ -1600,7 +1655,7 @@ struct AutoEQView: View {
 
     private func showImportError(_ error: Error) {
         if let value = error as? AutoEQImportError, case let .invalidLine(line) = value {
-            searchError = String(format: localization.localized(.autoEQImportLineError), line)
+            searchError = String(format: localization.localized(.autoEQImportLineError), Int32(clamping: line))
         } else if error as? AutoEQImportError == .insufficientHeadroom {
             searchError = localization.localized(.autoEQHeadroomError)
         } else if error as? AutoEQImportError == .invalidSampleRate {
@@ -1656,11 +1711,12 @@ struct AutoEQView: View {
     }
 
     private func applyToAudioEngine() {
-        presetState.apply()
+        presetState.applyFixed()
     }
 
     private func restoreLastAppliedPresetUI() {
-        guard presetState.preparedImport == nil, let descriptor = presetState.appliedIdentity else { return }
+        guard presetState.preparedImport == nil, !presetState.isImporting, let descriptor = presetState.appliedIdentity
+        else { return }
         if let text = descriptor.rawText, descriptor.path == nil, descriptor.source == "Custom", !text.isEmpty {
             _ = applyCustomPreset(text: text, name: descriptor.name ?? "", persist: false, autoApply: false)
         } else if let path = descriptor.path, !path.isEmpty {

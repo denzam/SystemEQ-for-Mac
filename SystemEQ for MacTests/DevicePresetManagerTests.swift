@@ -375,4 +375,118 @@ final class DevicePresetManagerTests: XCTestCase {
         XCTAssertEqual(manager.appliedPreset?.context.outputUID, "invalid-uid")
         XCTAssertNil(manager.appliedPreset?.record)
     }
+
+    private func drainRunLoop() async {
+        await withCheckedContinuation { continuation in
+            RunLoop.main.perform {
+                continuation.resume()
+            }
+        }
+    }
+
+    func testBind_initialValidSeedsContextWithoutApplyingOrResettingStartupPreset() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: Self.suiteName))
+        defaults.set(true, forKey: DevicePresetManager.autoSwitchKey)
+        for isMapped in [false, true] {
+            let localManager = DevicePresetManager()
+            let engine = AudioEngine(defaults: defaults, enableRouting: { _ in true }, disableRouting: { _ in })
+            let startupGains = [Float](repeating: 2.5, count: 10)
+            engine.applyEQValues(startupGains)
+            engine.setPreampGain(-4.5)
+            PresetPersistence.save(mode: .tenBand, gains: startupGains, preamp: -4.5, bassBoost: 1.5)
+            defaults.set("{\"name\":\"startup\"}", forKey: "lastAppliedPresetJSON")
+            let savedBefore = PresetPersistence.load()
+
+            if isMapped {
+                localManager.recordApply(makeRecord(name: "mapped-A"), outputUID: "A")
+            } else {
+                defaults.removeObject(forKey: "devicePresets.v1")
+            }
+
+            let subject = CurrentValueSubject<String?, Never>("A")
+            localManager.bind(outputUIDs: subject.eraseToAnyPublisher(), engine: engine)
+            await drainRunLoop()
+
+            XCTAssertEqual(localManager.outputContext, DevicePresetManager.OutputContext(outputUID: "A", revision: 1))
+            XCTAssertNil(localManager.appliedPreset)
+            XCTAssertEqual(engine.bandMode, .tenBand)
+            XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+            XCTAssertEqual(engine.preampGain, -4.5)
+            XCTAssertEqual(defaults.string(forKey: "lastAppliedPresetJSON"), "{\"name\":\"startup\"}")
+            XCTAssertEqual(PresetPersistence.load()?.gains, savedBefore?.gains)
+            XCTAssertEqual(PresetPersistence.load()?.preamp, savedBefore?.preamp)
+            XCTAssertEqual(PresetPersistence.load()?.bassBoost, savedBefore?.bassBoost)
+
+            subject.send("A")
+            await drainRunLoop()
+            XCTAssertEqual(localManager.outputContext, DevicePresetManager.OutputContext(outputUID: "A", revision: 1))
+            XCTAssertNil(localManager.appliedPreset)
+            XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+        }
+    }
+
+    func testBind_initialNilIgnoresNilAndSeedsFirstValidBeforeLaterOutputChanges() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: Self.suiteName))
+        defaults.set(true, forKey: DevicePresetManager.autoSwitchKey)
+        let engine = AudioEngine(defaults: defaults, enableRouting: { _ in true }, disableRouting: { _ in })
+        let startupGains = [Float](repeating: 3.0, count: 10)
+        engine.applyEQValues(startupGains)
+        engine.setPreampGain(-3.0)
+        PresetPersistence.save(mode: .tenBand, gains: startupGains, preamp: -3.0, bassBoost: 1.0)
+        defaults.set("{\"name\":\"startup\"}", forKey: "lastAppliedPresetJSON")
+
+        let mappedB = makeRecord(name: "B")
+        manager.recordApply(mappedB, outputUID: "B")
+
+        let subject = CurrentValueSubject<String?, Never>(nil)
+        manager.bind(outputUIDs: subject.eraseToAnyPublisher(), engine: engine)
+        await drainRunLoop()
+
+        XCTAssertNil(manager.outputContext)
+        XCTAssertNil(manager.appliedPreset)
+        XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+
+        subject.send(nil)
+        await drainRunLoop()
+        XCTAssertNil(manager.outputContext)
+        XCTAssertNil(manager.appliedPreset)
+
+        // First valid output after initial nil seeds context without resetting startup preset
+        subject.send("A")
+        await drainRunLoop()
+        XCTAssertEqual(manager.outputContext, DevicePresetManager.OutputContext(outputUID: "A", revision: 1))
+        XCTAssertNil(manager.appliedPreset)
+        XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+        XCTAssertEqual(engine.preampGain, -3.0)
+        XCTAssertEqual(defaults.string(forKey: "lastAppliedPresetJSON"), "{\"name\":\"startup\"}")
+
+        // Duplicate valid output (including after transient nil) does not bump revision or apply
+        subject.send("A")
+        subject.send(nil)
+        subject.send("A")
+        await drainRunLoop()
+        XCTAssertEqual(manager.outputContext, DevicePresetManager.OutputContext(outputUID: "A", revision: 1))
+        XCTAssertNil(manager.appliedPreset)
+        XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+
+        // Later distinct output change applies mapped preset and updates appliedPreset
+        subject.send("B")
+        await drainRunLoop()
+        XCTAssertEqual(manager.outputContext, DevicePresetManager.OutputContext(outputUID: "B", revision: 2))
+        XCTAssertEqual(manager.appliedPreset?.context, DevicePresetManager.OutputContext(outputUID: "B", revision: 2))
+        XCTAssertEqual(manager.appliedPreset?.record, mappedB)
+        XCTAssertEqual(engine.bandMode, .thirtyOneBand)
+        XCTAssertEqual(engine.bands.map(\.gain), mappedB.appliedGains)
+        XCTAssertEqual(engine.preampGain, mappedB.preamp)
+        XCTAssertEqual(defaults.string(forKey: "lastAppliedPresetJSON"), mappedB.descriptorJSON)
+
+        // Later unmapped output applies flat EQ
+        subject.send("C")
+        await drainRunLoop()
+        XCTAssertEqual(manager.outputContext, DevicePresetManager.OutputContext(outputUID: "C", revision: 3))
+        XCTAssertEqual(manager.appliedPreset?.context, DevicePresetManager.OutputContext(outputUID: "C", revision: 3))
+        XCTAssertNil(manager.appliedPreset?.record)
+        XCTAssertEqual(engine.bands.map(\.gain), [Float](repeating: 0, count: 31))
+        XCTAssertNil(defaults.string(forKey: "lastAppliedPresetJSON"))
+    }
 }

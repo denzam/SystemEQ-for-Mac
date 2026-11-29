@@ -1,3 +1,4 @@
+import Combine
 @testable import SystemEQ_for_Mac
 import XCTest
 
@@ -28,7 +29,7 @@ final class AutoEQStateTests: XCTestCase {
                 preamp: { self.preamp },
                 setPreamp: { self.preamp = $0; self.preampChangeCount += 1 },
                 headroom: { _, _ in self.limit },
-                apply: { self.gains = $0; self.applyCount += 1 },
+                apply: { self.gains = $0; self.direct = nil; self.applyCount += 1 },
                 enabled: { self.enabled },
                 enable: { self.enabled = true; self.enableCount += 1 },
                 directFilters: { self.direct },
@@ -105,6 +106,18 @@ final class AutoEQStateTests: XCTestCase {
 
     private func identity(_ name: String) -> AutoEQState.Identity {
         AutoEQState.Identity(name: name, source: "Custom", path: nil, rawText: "Preamp: -4 dB")
+    }
+
+    private func primaryAppliesDirect(_ state: AutoEQState) -> Bool {
+        AutoEQView.shouldPrimaryApplyDirect(
+            canApplyDirect: state.canApplyDirect,
+            fixedApplySelected: state.fixedApplySelected,
+            importCurveEdited: state.importCurveEdited,
+            bassBoost: state.bassBoost,
+            bandMode: state.bandMode,
+            mapped: state.mapped,
+            preparedImport: state.preparedImport
+        )
     }
 
     func testDirectImportCanApplyOriginalFiltersAfterFittingFails() async throws {
@@ -765,7 +778,8 @@ final class AutoEQStateTests: XCTestCase {
         })
         try await importPreset(state)
         let before = state.mapped.map(\.gain)
-        let invalid = try AutoEQImportParser.parse("Preamp: -10 dB")
+        let invalid = try AutoEQImportParser.parse("Preamp: -10 dB\nGraphicEQ: 20 0; 1000 2; 20000 0")
+        XCTAssertNil(invalid.directFilters)
         state.startImport(invalid, identity: identity("bad"), autoApply: true, preservePlayback: false)
         try await waitForImport(state)
         XCTAssertEqual(state.activePresetName, "first")
@@ -793,16 +807,17 @@ final class AutoEQStateTests: XCTestCase {
         let harness = Harness()
         let state = owner(harness)
         let oldSession = state.open()
+        let oldRequest = state.beginRequest()
         state.close()
         XCTAssertFalse(state.isOpen(oldSession))
         var started = false
-        await state.fetch(session: oldSession) { _ in started = true }
+        await state.fetch(oldRequest) { _ in started = true }
         XCTAssertFalse(started)
         try state.startImport(input(), identity: identity("closed"), autoApply: true, preservePlayback: false)
         XCTAssertFalse(state.isImporting)
         let newSession = state.open()
         XCTAssertNotEqual(oldSession, newSession)
-        await state.fetch(session: oldSession) { _ in started = true }
+        await state.fetch(oldRequest) { _ in started = true }
         XCTAssertFalse(started)
         XCTAssertNil(state.previewIdentity)
         try await importPreset(state, name: "current session")
@@ -931,11 +946,373 @@ final class AutoEQStateTests: XCTestCase {
         let state = owner(harness)
         try await importPreset(state)
         XCTAssertEqual(state.importError, .insufficientHeadroom)
-        XCTAssertNil(state.previewIdentity)
+        XCTAssertEqual(state.previewIdentity?.name, "first")
+        XCTAssertTrue(state.canApplyDirect)
+        XCTAssertTrue(state.mapped.isEmpty)
         XCTAssertNil(state.appliedIdentity)
         XCTAssertTrue(harness.saved.isEmpty)
         XCTAssertTrue(harness.records.isEmpty)
         XCTAssertFalse(harness.enabled)
         XCTAssertEqual(harness.applyCount, 0)
+    }
+
+    private func drainRunLoop() async {
+        await withCheckedContinuation { continuation in
+            RunLoop.main.perform {
+                continuation.resume()
+            }
+        }
+    }
+
+    func testAutoEQOpenedBeforeStartupDiscoveryRecoversOutputContextAndRejectsStaleRequest() async throws {
+        let previousManagerDefaults = DevicePresetManager.defaults
+        let previousPersistenceDefaults = PresetPersistence.defaults
+        DevicePresetManager.defaults = defaults
+        PresetPersistence.defaults = defaults
+        defer {
+            DevicePresetManager.defaults = previousManagerDefaults
+            PresetPersistence.defaults = previousPersistenceDefaults
+        }
+
+        for initialIsNil in [false, true] {
+            defaults.removePersistentDomain(forName: suiteName)
+            defaults.set(true, forKey: DevicePresetManager.autoSwitchKey)
+
+            let harness = Harness()
+            harness.uid = nil
+            let gate = PreparationGate()
+            let state = owner(harness, prepare: { input, rate in
+                if input.preamp == -4 { return try await gate.prepare() }
+                return Self.prepared(input, rate: rate)
+            })
+            let manager = DevicePresetManager()
+            state.bind(to: manager)
+
+            // Pre-discovery async import while outputUID == nil
+            try state.startImport(
+                input(),
+                identity: identity("pre-discovery"),
+                autoApply: true,
+                preservePlayback: false
+            )
+            try await waitForGate(gate)
+
+            // If discovery sets outputUID = "A" before DevicePresetManager.bind(), state waits safely until bind seeds
+            // A
+            if !initialIsNil {
+                harness.uid = "A"
+                XCTAssertFalse(state.canApplyDirect)
+                XCTAssertFalse(state.apply())
+            }
+
+            // Startup restores saved preset and discovers device A
+            let startupJSON = try String(decoding: JSONEncoder().encode(identity("startup")), as: UTF8.self)
+            defaults.set(startupJSON, forKey: "lastAppliedPresetJSON")
+            let startupGains = [Float](repeating: 2, count: 10)
+            let engine = AudioEngine(defaults: defaults, enableRouting: { _ in true }, disableRouting: { _ in })
+            engine.applyEQValues(startupGains)
+            engine.setPreampGain(-4)
+            harness.gains = startupGains
+            harness.preamp = -4
+
+            let mappedB = try DevicePresetRecord(
+                mode: EQBandMode.tenBand.rawValue,
+                appliedGains: [Float](repeating: -1, count: 10),
+                cleanGains: [Float](repeating: -1, count: 10),
+                preamp: -2,
+                bassBoost: 0,
+                descriptorJSON: String(decoding: JSONEncoder().encode(identity("B-preset")), as: UTF8.self)
+            )
+            manager.recordApply(mappedB, outputUID: "B")
+
+            let subject = CurrentValueSubject<String?, Never>(initialIsNil ? nil : "A")
+            if !initialIsNil {
+                harness.uid = "A"
+            }
+            manager.bind(outputUIDs: subject.eraseToAnyPublisher(), engine: engine)
+            await drainRunLoop()
+
+            if initialIsNil {
+                XCTAssertNil(manager.outputContext)
+                XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+                harness.uid = "A"
+                subject.send("A")
+                await drainRunLoop()
+            }
+
+            // Initial valid A seeds context without resetting startup preset and cancels stale nil request
+            XCTAssertEqual(manager.outputContext, DevicePresetManager.OutputContext(outputUID: "A", revision: 1))
+            XCTAssertNil(manager.appliedPreset)
+            XCTAssertEqual(engine.bands.map(\.gain), startupGains)
+            XCTAssertEqual(state.activePresetName, "startup")
+
+            try await gate.complete(Self.prepared(input(), gain: 5))
+            try await Task.sleep(nanoseconds: 10_000_000)
+            XCTAssertEqual(state.activePresetName, "startup")
+            XCTAssertEqual(harness.applyCount, 0)
+            XCTAssertFalse(state.isImporting)
+
+            // Duplicate A must not cancel a live import on A
+            let liveGate = PreparationGate()
+            let liveState = owner(harness, prepare: { _, _ in try await liveGate.prepare() })
+            liveState.bind(to: manager)
+            try liveState.startImport(input(), identity: identity("live-A"), autoApply: true, preservePlayback: false)
+            try await waitForGate(liveGate)
+            subject.send("A")
+            await drainRunLoop()
+            XCTAssertTrue(liveState.isImporting)
+            try await liveGate.complete(Self.prepared(input(), gain: 1.5))
+            try await waitForImport(liveState)
+            XCTAssertEqual(liveState.activePresetName, "live-A")
+            XCTAssertEqual(harness.applyCount, 1)
+            XCTAssertEqual(harness.records.last?.1, "A")
+
+            // Now use `state` for A -> B switch & stale request rejection
+            let nextInput = try AutoEQImportParser.parse("Preamp: -5 dB\nFilter 1: ON PK Fc 2000 Hz Gain 2 dB Q 1")
+            state.startImport(nextInput, identity: identity("user-A"), autoApply: true, preservePlayback: false)
+            try await waitForImport(state)
+            XCTAssertEqual(state.activePresetName, "user-A")
+            XCTAssertEqual(harness.records.last?.1, "A")
+
+            let staleRequest = state.beginRequest()
+            harness.uid = "B"
+            subject.send("B")
+            await drainRunLoop()
+
+            XCTAssertFalse(state.isCurrent(staleRequest))
+            XCTAssertFalse(state.isImporting)
+            XCTAssertEqual(manager.outputContext, DevicePresetManager.OutputContext(outputUID: "B", revision: 2))
+            XCTAssertEqual(manager.appliedPreset?.record, mappedB)
+            XCTAssertEqual(engine.bands.map(\.gain), mappedB.appliedGains)
+            XCTAssertEqual(state.activePresetName, "B-preset")
+        }
+    }
+
+    func testReopeningActiveDirectPresetRestoresRealStateAndKeepsPrimaryApplyDirect() async throws {
+        let harness = Harness()
+        let state = owner(harness)
+        let original = try input()
+        state.startImport(original, identity: identity("Direct"), autoApply: false, preservePlayback: false)
+        try await waitForImport(state)
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.direct, original.directFilters)
+        XCTAssertEqual(harness.applyCount, 0)
+
+        let beforeToken = state.playbackRestoreToken
+        state.close()
+        state.open()
+        XCTAssertNotEqual(state.playbackRestoreToken, beforeToken)
+        XCTAssertTrue(state.canApplyDirect)
+        XCTAssertFalse(state.importCurveEdited)
+        XCTAssertEqual(state.parsed.map(\.freq), original.displayBands.map(\.freq))
+        XCTAssertEqual(state.parsed.map(\.gain), original.displayBands.map(\.gain))
+
+        // Simulated UI restore via restoreLastAppliedPresetUI (preservePlayback: true)
+        state.startImport(original, identity: identity("Direct"), autoApply: false, preservePlayback: true)
+        try await waitForImport(state)
+
+        XCTAssertFalse(state.importCurveEdited)
+        XCTAssertEqual(state.bassBoost, 0)
+        XCTAssertEqual(state.preampDB, -4)
+        XCTAssertEqual(state.mapped.map(\.gain), Array(repeating: 1, count: 10))
+        XCTAssertTrue(primaryAppliesDirect(state))
+
+        // Repeated primary Apply runs applyDirect() and does not fall back to fixed bands
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.direct, original.directFilters)
+        XCTAssertEqual(harness.applyCount, 0)
+        XCTAssertFalse(state.importCurveEdited)
+    }
+
+    func testDeviceSwitchToActiveDirectPresetRestoresDirectStateAndRepeatedApplyDoesNotReplaceWithFixed() async throws {
+        let harness = Harness()
+        let state = owner(harness)
+        let directA = try input()
+        let directB = try AutoEQImportParser.parse("Preamp: -6 dB\nFilter 1: ON PK Fc 2500 Hz Gain -3 dB Q 2")
+        state.startImport(directA, identity: identity("A-direct"), autoApply: false, preservePlayback: false)
+        try await waitForImport(state)
+        XCTAssertTrue(state.applyDirect())
+
+        // Output switch to B with saved Direct filters
+        let beforeToken = state.playbackRestoreToken
+        harness.uid = "B"
+        let contextB = DevicePresetManager.OutputContext(outputUID: "B", revision: 2)
+        state.outputChanged(contextB)
+        harness.direct = directB.directFilters
+        harness.preamp = -6
+        harness.gains = Array(repeating: 0, count: 10)
+        let jsonB = try String(decoding: JSONEncoder().encode(identity("B-direct")), as: UTF8.self)
+        defaults.set(jsonB, forKey: "lastAppliedPresetJSON")
+        state.devicePresetApplied(DevicePresetManager.AppliedPreset(
+            context: contextB,
+            record: DevicePresetRecord(
+                mode: EQBandMode.tenBand.rawValue,
+                appliedGains: Array(repeating: 0, count: 10),
+                cleanGains: Array(repeating: 0, count: 10),
+                preamp: -6,
+                bassBoost: 0,
+                descriptorJSON: jsonB,
+                directFilters: directB.directFilters
+            )
+        ))
+
+        XCTAssertNotEqual(state.playbackRestoreToken, beforeToken)
+        XCTAssertEqual(state.activePresetName, "B-direct")
+        XCTAssertTrue(state.canApplyDirect)
+        XCTAssertFalse(state.importCurveEdited)
+        XCTAssertEqual(state.parsed.map(\.freq), directB.displayBands.map(\.freq))
+        XCTAssertEqual(state.parsed.map(\.gain), directB.displayBands.map(\.gain))
+        XCTAssertTrue(primaryAppliesDirect(state))
+
+        // Even after full UI re-hydration with preservePlayback: true, primary Apply stays Direct
+        state.startImport(directB, identity: identity("B-direct"), autoApply: false, preservePlayback: true)
+        try await waitForImport(state)
+        XCTAssertFalse(state.importCurveEdited)
+        XCTAssertEqual(state.mapped.map(\.gain), Array(repeating: 1, count: 10))
+        XCTAssertTrue(primaryAppliesDirect(state))
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.direct, directB.directFilters)
+        XCTAssertEqual(harness.applyCount, 0)
+
+        // Explicit user 10/31 selection and fixed curve edits still switch out of Direct intentionally
+        state.selectBandMode(.thirtyOne)
+        XCTAssertEqual(state.bandMode, .thirtyOne)
+        XCTAssertEqual(harness.mode, .thirtyOneBand)
+        XCTAssertEqual(state.mapped.count, 31)
+        XCTAssertEqual(harness.applyCount, 1)
+        XCTAssertNil(harness.direct)
+        XCTAssertTrue(state.canApplyDirect)
+        XCTAssertFalse(state.importCurveEdited)
+        XCTAssertFalse(primaryAppliesDirect(state))
+
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertTrue(primaryAppliesDirect(state))
+        state.editBand(at: 0, gain: 4)
+        XCTAssertTrue(state.importCurveEdited)
+        XCTAssertFalse(state.fixedApplySelected)
+        XCTAssertFalse(primaryAppliesDirect(state))
+    }
+
+    func testRepeatedDirectApplyAfterFailedFitKeepsPrimaryApplyDirect() async throws {
+        let harness = Harness()
+        let state = owner(harness, prepare: { _, _ in throw AutoEQImportError.insufficientHeadroom })
+        let original = try input()
+        state.startImport(original, identity: identity("DirectOnly"), autoApply: false, preservePlayback: false)
+        try await waitForImport(state)
+
+        XCTAssertTrue(primaryAppliesDirect(state))
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertFalse(state.importCurveEdited)
+        XCTAssertTrue(primaryAppliesDirect(state))
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.applyCount, 0)
+        XCTAssertEqual(harness.direct, original.directFilters)
+    }
+
+    func testExplicitFixedApplyKeepsDirectAsAnAlternative() async throws {
+        let harness = Harness()
+        let state = owner(harness)
+        try await importPreset(state, autoApply: false)
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertTrue(primaryAppliesDirect(state))
+
+        XCTAssertTrue(state.applyFixed())
+        XCTAssertNil(harness.direct)
+        XCTAssertTrue(state.canApplyDirect)
+        XCTAssertFalse(primaryAppliesDirect(state))
+
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertTrue(primaryAppliesDirect(state))
+    }
+
+    func testFailedFetchAndFitPreserveMatchingRestoredDirectPreview() async throws {
+        let harness = Harness()
+        let original = try input()
+        harness.direct = original.directFilters
+        harness.preamp = -4
+        let restored = identity("Restored")
+        let descriptor = try JSONEncoder().encode(restored)
+        defaults.set(String(bytes: descriptor, encoding: .utf8), forKey: "lastAppliedPresetJSON")
+        let state = owner(harness, prepare: { _, _ in throw AutoEQImportError.invalidSource })
+        XCTAssertTrue(primaryAppliesDirect(state))
+
+        let request = state.beginRequest(preservePlayback: true)
+        await state.fetch(request) { request in
+            state.report(AutoEQImportError.invalidSource, request: request)
+        }
+        XCTAssertTrue(primaryAppliesDirect(state))
+        XCTAssertEqual(state.directPreviewName, restored.name)
+
+        let hydration = try AutoEQImportParser.parse("Preamp: -6 dB\nFilter 1: ON PK Fc 2500 Hz Gain -3 dB Q 2")
+        state.startImport(hydration, identity: restored, autoApply: false, preservePlayback: true)
+        try await waitForImport(state)
+        XCTAssertEqual(state.importError, .invalidSource)
+        XCTAssertTrue(primaryAppliesDirect(state))
+        XCTAssertEqual(state.parsed.map(\.freq), original.displayBands.map(\.freq))
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.direct, original.directFilters)
+    }
+
+    func testFailedHydrationCannotRestoreMismatchedOrSupersededDirectPreview() async throws {
+        let harness = Harness()
+        let original = try input()
+        let restored = identity("Restored")
+        let descriptor = try JSONEncoder().encode(restored)
+        defaults.set(String(bytes: descriptor, encoding: .utf8), forKey: "lastAppliedPresetJSON")
+        harness.direct = original.directFilters
+        let state = owner(harness)
+
+        let mismatch = state.beginRequest(preservePlayback: true)
+        harness.direct = nil
+        state.finishFetch(mismatch)
+        XCTAssertFalse(state.canApplyDirect)
+
+        harness.direct = original.directFilters
+        state.restorePlayback()
+        let oldRequest = state.beginRequest(preservePlayback: true)
+        let newRequest = state.beginRequest()
+        state.finishFetch(oldRequest)
+        XCTAssertTrue(state.isCurrent(newRequest))
+        state.finishFetch(newRequest)
+        XCTAssertFalse(state.canApplyDirect)
+
+        state.restorePlayback()
+        let oldOutput = state.beginRequest(preservePlayback: true)
+        harness.uid = "B"
+        harness.direct = nil
+        state.outputChanged(.init(outputUID: "B", revision: 2))
+        await state.fetch(oldOutput) { _ in XCTFail("Stale hydration started after output change") }
+        state.finishFetch(oldOutput)
+        XCTAssertFalse(state.canApplyDirect)
+    }
+
+    func testNewDirectFitFailureClearsPreviousPresetDraftAndKeepsNewDirectAvailable() async throws {
+        let harness = Harness()
+        let state = owner(harness, prepare: { input, rate in
+            if input.preamp == -6 { throw AutoEQImportError.insufficientHeadroom }
+            return Self.prepared(input, rate: rate)
+        })
+        try await importPreset(state, name: "A", autoApply: false)
+        state.editBand(at: 0, gain: 4)
+        state.setBassBoost(3)
+        XCTAssertTrue(state.applyFixed())
+        XCTAssertEqual(state.appliedIdentity?.name, "A")
+
+        let next = try AutoEQImportParser.parse("Preamp: -6 dB\nFilter 1: ON PK Fc 2500 Hz Gain -3 dB Q 2")
+        state.startImport(next, identity: identity("B"), autoApply: true, preservePlayback: false)
+        try await waitForImport(state)
+
+        XCTAssertEqual(state.importError, .insufficientHeadroom)
+        XCTAssertEqual(state.appliedIdentity?.name, "A")
+        XCTAssertEqual(state.previewIdentity?.name, "B")
+        XCTAssertEqual(state.parsed.map(\.freq), next.displayBands.map(\.freq))
+        XCTAssertNil(state.preparedImport)
+        XCTAssertTrue(state.mapped.isEmpty)
+        XCTAssertEqual(state.bassBoost, 0)
+        XCTAssertEqual(state.preampDB, -6)
+        XCTAssertTrue(primaryAppliesDirect(state))
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.direct, next.directFilters)
+        XCTAssertEqual(state.appliedIdentity?.name, "B")
     }
 }
