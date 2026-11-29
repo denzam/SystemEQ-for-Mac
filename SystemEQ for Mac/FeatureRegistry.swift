@@ -35,8 +35,8 @@ struct Feature: Identifiable {
 final class FeatureRegistry: ObservableObject {
     @Published var features: [Feature] = [
         Feature(id: .calibration, title: "Calibration", enabled: true, order: 2),
-        Feature(id: .subjectiveRoomTuning, title: "Subjective Room Tuning", enabled: true, order: 3),
-        Feature(id: .resonanceFinder, title: "Resonance Finder", enabled: true, order: 4),
+        Feature(id: .subjectiveRoomTuning, title: "Subjective Room Tuning", enabled: false, order: 3),
+        Feature(id: .resonanceFinder, title: "Resonance Finder", enabled: false, order: 4),
         Feature(id: .autoeq, title: "AutoEQ presets", enabled: true, order: 5),
         Feature(id: .personalized, title: "Personalized", enabled: true, order: 6),
         Feature(id: .routing, title: "Routing", enabled: true, order: 7),

@@ -6,13 +6,20 @@
 //  NOT professional room correction - results depend on user's hearing and room
 //
 
+import AppKit
 import Combine
 import SwiftUI
 
 struct SubjectiveRoomTuningView: View {
+    let embedded: Bool
+
     @EnvironmentObject var localization: LocalizationManager
     @StateObject private var sineSweep = SineSweepGenerator()
     @StateObject private var calibration = CalibrationEngine.shared
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
 
     @State private var selectedTab: TuningTab = .tuning
     @State private var showDisclaimer: Bool = true
@@ -31,9 +38,12 @@ struct SubjectiveRoomTuningView: View {
     @State private var abTimer: Timer?
     @State private var abComparisonProfile: CalibrationProfile?
     @State private var abComparisonID: UUID?
+    @StateObject private var phoneServer = PhoneMicCalibrationServer()
+    @State private var isSpeakersOutput: Bool = true
 
     enum TuningTab: String, CaseIterable, FeatureTab, Identifiable {
         case tuning = "Tuning"
+        case sweep = "Resonance Finder"
         case filters = "Notch Filters"
         case compare = "A/B Test"
 
@@ -45,6 +55,8 @@ struct SubjectiveRoomTuningView: View {
             switch self {
             case .tuning:
                 localization.localized(.tuningTab)
+            case .sweep:
+                localization.localized(.resonanceFinder)
             case .filters:
                 localization.localized(.notchFilters)
             case .compare:
@@ -54,32 +66,35 @@ struct SubjectiveRoomTuningView: View {
     }
 
     var body: some View {
-        FeatureWindowContainer(
-            title: .subjectiveRoomTuning,
-            subtitle: .subjectiveRoomTuningDesc,
-            windowSize: .large,
-            hasScrollView: true,
-            selectedTab: $selectedTab
-        ) { tab in
-            VStack(spacing: 20) {
-                // Disclaimer banner (collapsible)
-                if showDisclaimer {
-                    disclaimerBanner
-                }
+        Group {
+            if embedded {
+                VStack(spacing: 16) {
+                    Picker("", selection: $selectedTab) {
+                        ForEach(TuningTab.allCases) { tab in
+                            Text(tab.localizedTitle(localization)).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 580)
 
-                switch tab {
-                case .tuning:
-                    tuningSection
-                case .filters:
-                    filtersSection
-                case .compare:
-                    compareSection
+                    tabContent(for: selectedTab)
+                }
+            } else {
+                FeatureWindowContainer(
+                    title: .subjectiveRoomTuning,
+                    subtitle: .subjectiveRoomTuningDesc,
+                    windowSize: .large,
+                    hasScrollView: true,
+                    selectedTab: $selectedTab
+                ) { tab in
+                    tabContent(for: tab)
                 }
             }
         }
         .onDisappear {
             stopABComparison()
             sineSweep.stopSweep()
+            phoneServer.stop()
         }
         .onChange(of: calibration.activeProfile) { _ in
             if isComparing, calibration.activeProfile != abComparisonProfile {
@@ -96,6 +111,26 @@ struct SubjectiveRoomTuningView: View {
             // CrossfadeText handles blur animation automatically
         }
         .id(refreshID)
+    }
+
+    private func tabContent(for tab: TuningTab) -> some View {
+        VStack(spacing: 20) {
+            if showDisclaimer {
+                disclaimerBanner
+            }
+
+            switch tab {
+            case .tuning:
+                tuningSection
+            case .sweep:
+                ResonanceFinderView(embedded: true)
+                    .environmentObject(localization)
+            case .filters:
+                filtersSection
+            case .compare:
+                compareSection
+            }
+        }
     }
 
     // MARK: - Disclaimer Banner
@@ -143,12 +178,102 @@ struct SubjectiveRoomTuningView: View {
             // Info about workflow
             workflowInfoCard
 
+            // Phone Mic QR Calibration (speakers only)
+            phoneMicCalibrationCard
+
             // Manual frequency testing
             manualSection
 
             // Detected resonances list
             resonancesListSection
         }
+    }
+
+    // MARK: - Phone Mic QR Calibration Card
+
+    private var phoneMicCalibrationCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(localization.localized(.phoneMicCalibrationTitle), systemImage: "qrcode.viewfinder")
+                    .font(.headline)
+                Spacer()
+                Picker("", selection: $isSpeakersOutput) {
+                    Text(localization.localized(.phoneMicSpeakersMode)).tag(true)
+                    Text(localization.localized(.phoneMicHeadphonesMode)).tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 220)
+            }
+
+            Text(localization.localized(.phoneMicCalibrationDesc))
+                .font(AppTypography.label)
+                .foregroundColor(.secondary)
+
+            if !isSpeakersOutput {
+                Text(localization.localized(.phoneMicHeadphonesNotice))
+                    .font(AppTypography.label)
+                    .foregroundColor(.orange)
+            }
+
+            HStack(spacing: 12) {
+                Button(action: {
+                    if phoneServer.isRunning {
+                        phoneServer.stop()
+                    } else {
+                        phoneServer.start { average in
+                            applyPhoneCalibrationResult(
+                                suggestions: average.suggestions,
+                                measurementCount: average.count
+                            )
+                        }
+                    }
+                }) {
+                    Label(
+                        localization.localized(phoneServer.isRunning ? .phoneMicStopServer : .phoneMicOpenQR),
+                        systemImage: phoneServer.isRunning ? "stop.circle.fill" : "qrcode"
+                    )
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!phoneServer.isRunning && !isSpeakersOutput)
+
+                if let status = phoneServer.statusMessage {
+                    Text(status)
+                        .font(AppTypography.label)
+                        .foregroundColor(phoneServer.hasError ? .red : .secondary)
+                }
+            }
+
+            if phoneServer.isRunning {
+                HStack(alignment: .center, spacing: 16) {
+                    if let qr = phoneServer.qrImage {
+                        Image(nsImage: qr)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 140, height: 140)
+                            .padding(8)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let httpsURL = phoneServer.httpsURLString {
+                            Text(httpsURL)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
+                        if let httpURL = phoneServer.httpSetupURLString {
+                            Text(String(format: localization.localized(.phoneMicCASetupURL), httpURL))
+                                .font(AppTypography.label)
+                                .foregroundColor(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+        .padding(16)
+        .viceNeonCard(cornerRadius: 10)
     }
 
     // MARK: - Workflow Info Card
@@ -269,8 +394,7 @@ struct SubjectiveRoomTuningView: View {
             }
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10)
     }
 
     // MARK: - Manual Section
@@ -440,8 +564,7 @@ struct SubjectiveRoomTuningView: View {
             }
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10)
     }
 
     // MARK: - Filters Section
@@ -613,24 +736,46 @@ struct SubjectiveRoomTuningView: View {
             }
 
             if isComparing {
+                let activeLabel = abComparisonProfile?.name
+                    ?? String(format: localization.localized(.abActiveFiltersCount), appliedNotchFilters.count)
                 VStack(spacing: 12) {
-                    Text(localization.localized(.alternatingOriginalFiltered))
-                        .font(AppTypography.body)
-                        .foregroundColor(.blue)
-                        .fontWeight(.semibold)
+                    HStack(spacing: 12) {
+                        Text("A")
+                            .font(.headline)
+                            .frame(width: 44, height: 32)
+                            .background(!abIsFiltered ? Color.orange : Color.gray.opacity(0.2))
+                            .foregroundColor(!abIsFiltered ? .white : .secondary)
+                            .cornerRadius(8)
+
+                        Text("B")
+                            .font(.headline)
+                            .frame(width: 44, height: 32)
+                            .background(abIsFiltered ? Color.green : Color.gray.opacity(0.2))
+                            .foregroundColor(abIsFiltered ? .white : .secondary)
+                            .cornerRadius(8)
+                    }
+
+                    Text(
+                        abIsFiltered
+                            ? String(format: localization.localized(.abNowPlayingFiltered), activeLabel)
+                            : localization.localized(.abNowPlayingOriginal)
+                    )
+                    .font(AppTypography.body)
+                    .foregroundColor(abIsFiltered ? .green : .orange)
+                    .fontWeight(.semibold)
 
                     Text(String(format: "Gain Match: %.1f dB", gainMatchOffset))
                         .font(AppTypography.label)
                         .foregroundColor(.secondary)
                 }
-                .padding(12)
-                .background(Color.blue.opacity(0.05))
-                .cornerRadius(8)
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .background((abIsFiltered ? Color.green : Color.orange).opacity(0.08))
+                .cornerRadius(10)
             }
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10)
     }
 
     // MARK: - Helper Views
@@ -916,6 +1061,79 @@ struct SubjectiveRoomTuningView: View {
 
         // Switch to profiles tab
         dlog("✅ Room calibration profile '\(profile.name)' saved successfully", category: .calibration)
+    }
+
+    private func applyPhoneCalibrationResult(
+        suggestions: [PhoneMicSuggestion],
+        measurementCount: Int
+    ) -> Bool {
+        guard isSpeakersOutput else {
+            dlog("⏭️ Ignored phone calibration result because headphones mode is selected", category: .calibration)
+            return false
+        }
+
+        detectedResonances = suggestions.map { item in
+            let severity: ResonancePoint.Severity = if item.excessDb >= 10 {
+                .extreme
+            } else if item.excessDb >= 7 {
+                .severe
+            } else if item.excessDb >= 5 {
+                .moderate
+            } else {
+                .mild
+            }
+            return ResonancePoint(
+                frequency: item.frequencyHz,
+                severity: severity,
+                description: String(format: "+%.1f dB (Phone Mic)", item.excessDb)
+            )
+        }
+
+        appliedNotchFilters = suggestions.map { item in
+            NotchFilterConfig(
+                frequency: item.frequencyHz,
+                gain: Float(item.recommendedGainDb),
+                q: Float(item.qFactor),
+                description: String(format: "Phone Mic %d Hz", Int(item.frequencyHz))
+            )
+        }
+        applyNotchFilters()
+
+        let autoName = "Phone Mic Room Calibration"
+        let notchItems = appliedNotchFilters.map {
+            CalibrationProfile.NotchFilter(frequency: Float($0.frequency), gain: $0.gain, q: $0.q)
+        }
+        if let idx = calibration.profiles.firstIndex(where: { $0.name == autoName && $0.type == .roomCorrection }) {
+            var updated = calibration.profiles[idx]
+            updated.notchFilters = notchItems
+            updated.notes = "Auto-applied from phone mic (\(measurementCount) measurement(s))"
+            if updated.isValid {
+                calibration.profiles[idx] = updated
+                _ = calibration.updateProfile(updated)
+                calibration.activateProfile(updated)
+            }
+        } else {
+            let created = CalibrationProfile(
+                name: autoName,
+                type: .roomCorrection,
+                bands: Array(repeating: 0.0, count: 31),
+                notes: "Auto-applied from phone mic (\(measurementCount) measurement(s))",
+                notchFilters: notchItems
+            )
+            if created.isValid {
+                calibration.profiles.append(created)
+                _ = calibration.updateProfile(created)
+                calibration.activateProfile(created)
+            }
+        }
+
+        phoneServer.statusMessage = String(
+            format: localization.localized(.phoneMicStatusApplied),
+            appliedNotchFilters.count,
+            measurementCount
+        )
+        dlog("📱 Auto-applied \(appliedNotchFilters.count) phone mic room filter(s)", category: .calibration)
+        return true
     }
 
     private func colorForSeverity(_ severity: ResonancePoint.Severity) -> Color {
