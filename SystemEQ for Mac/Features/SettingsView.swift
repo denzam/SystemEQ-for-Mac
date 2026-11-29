@@ -9,6 +9,7 @@ struct SettingsView: View {
     @StateObject private var audioRouter = AudioRouter.shared
     @ObservedObject private var nativeVolume = NativeVolumeControl.shared
     @ObservedObject private var appUpdateChecker = AppUpdateChecker.shared
+    @ObservedObject private var themeManager = AppThemeManager.shared
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage("hideDockIcon") private var hideDockIcon = false
     @AppStorage(DevicePresetManager.autoSwitchKey) private var autoSwitchPresetPerDevice = false
@@ -34,6 +35,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 // Language Section
                 languageSection
+
+                // Theme & Skin Section
+                themeSection
 
                 // Glass Design Section
                 glassDesignSection
@@ -85,8 +89,7 @@ struct SettingsView: View {
             }
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -148,6 +151,76 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - Theme Section
+
+    private var themeSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "paintbrush.fill")
+                    .font(.system(size: 20))
+                    .foregroundColor(themeManager.currentTheme.accentColor)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(localization.localized(.themeSectionTitle))
+                        .font(AppTypography.body)
+                        .foregroundColor(.primary)
+                    Text(localization.localized(.themeSectionDesc))
+                        .font(AppTypography.bodySmall)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            HStack(spacing: 8) {
+                ForEach(AppTheme.allCases) { theme in
+                    let isSelected = themeManager.currentTheme == theme
+                    Button {
+                        themeManager.currentTheme = theme
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(themePreviewColor(theme))
+                                .frame(width: 10, height: 10)
+                            Text(themeTitle(theme))
+                                .font(AppTypography.labelSmall)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(isSelected ? theme.accentColor.opacity(0.22) : Color.secondary.opacity(0.1))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(isSelected ? theme.accentColor : Color.clear, lineWidth: 1.5)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(AppSpacing.xl)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
+        .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
+    }
+
+    private func themeTitle(_ theme: AppTheme) -> String {
+        switch theme {
+        case .system: localization.localized(.themeSystem)
+        case .light: localization.localized(.themeLight)
+        case .dark: localization.localized(.themeDark)
+        case .viceNeon: localization.localized(.themeViceNeon)
+        }
+    }
+
+    private func themePreviewColor(_ theme: AppTheme) -> Color {
+        switch theme {
+        case .system: .gray
+        case .light: .white
+        case .dark: .black
+        case .viceNeon: theme.accentColor
+        }
+    }
+
     // MARK: - Glass Design Section
 
     @AppStorage("useGlassEffect") private var useGlassEffect = true
@@ -171,8 +244,7 @@ struct SettingsView: View {
         }
         .toggleStyle(SwitchToggleStyle(tint: .blue))
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -197,8 +269,7 @@ struct SettingsView: View {
             }
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -338,8 +409,7 @@ struct SettingsView: View {
             .cornerRadius(8)
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -401,8 +471,7 @@ struct SettingsView: View {
             .cornerRadius(8)
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -548,8 +617,7 @@ struct SettingsView: View {
             }
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -625,8 +693,7 @@ struct SettingsView: View {
             }
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 
@@ -839,8 +906,7 @@ struct SettingsView: View {
             }
         }
         .padding(AppSpacing.xl)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
 

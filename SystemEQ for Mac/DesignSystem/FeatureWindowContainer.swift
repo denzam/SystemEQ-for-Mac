@@ -134,15 +134,9 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            Group {
-                if useGlassEffect {
-                    VisualEffectBackground()
-                } else {
-                    Color(NSColor.windowBackgroundColor)
-                }
-            }
-            .ignoresSafeArea(.all)
+            ThemedWindowBackground(scene: ViceNeonScene.scene(for: title))
         }
+        .applyAppTheme()
         .opacity(isReady ? 1 : 0)
         .frame(
             minWidth: windowSize.minWidth,
@@ -168,6 +162,7 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(localization.localized(title))
                     .font(AppTypography.heading1)
+                    .viceNeonHeading()
 
                 if let subtitle {
                     Text(localization.localized(subtitle))

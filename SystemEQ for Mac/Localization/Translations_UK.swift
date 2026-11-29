@@ -538,6 +538,26 @@ enum UkrainianTranslations {
         .dbCheckFailed: "⚠️ Не вдалося перевірити: %@",
         .dbVersionUnavailable: "не вдалося прочитати версію локальної бази",
         .equalizerCurve: "Крива еквалайзера",
-        .equalizerFlat: "Лінійна (всі смуги на 0 дБ)"
+        .equalizerFlat: "Лінійна (всі смуги на 0 дБ)",
+        .phoneMicCalibrationTitle: "Калібрування через телефон (QR)",
+        .phoneMicCalibrationDesc: "Запустіть локальний QR-конектор у браузері та автоматично застосуйте корекцію кімнати поверх поточного пресета.",
+        .phoneMicSpeakersMode: "Колонки",
+        .phoneMicHeadphonesMode: "Навушники",
+        .phoneMicHeadphonesNotice: "Калібрування кімнати мікрофоном телефону актуальне лише для колонок.",
+        .phoneMicOpenQR: "Відкрити QR для телефону",
+        .phoneMicStopServer: "Зупинити QR-сервер",
+        .phoneMicStatusApplied: "Застосовано %d фільтр(ів) кімнати (замірів: %d)",
+        .phoneMicStatusWaiting: "Сервер запущено. Відскануйте QR-код телефоном та зробіть замір...",
+        .phoneMicCASetupURL: "Одноразовий сертифікат для iPhone: %@",
+        .abActiveFiltersCount: "%d фільтр(ів)",
+        .abNowPlayingOriginal: "Зараз грає: A — Оригінал (без фільтрів)",
+        .abNowPlayingFiltered: "Зараз грає: B — Корекція кімнати (%@)",
+        .roomSpeakersTab: "Кімната (Колонки)",
+        .themeSectionTitle: "Тема оформлення",
+        .themeSectionDesc: "Оберіть світлу, темну або неонову тему інтерфейсу",
+        .themeSystem: "Системна",
+        .themeLight: "Світла",
+        .themeDark: "Темна",
+        .themeViceNeon: "Vice Neon"
     ]
 }
