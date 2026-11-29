@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "total": 3993,
-  "dmg": 3410,
-  "zip": 238,
-  "homebrew": 345,
-  "other": 2453,
-  "total_all_assets": 6446,
+  "total": 4055,
+  "dmg": 3449,
+  "zip": 248,
+  "homebrew": 358,
+  "other": 2511,
+  "total_all_assets": 6566,
   "package_assets": 48,
   "releases": 23,
   "homebrew_available": true,
@@ -232,7 +232,7 @@
       "version": "v1.3.0",
       "name": "SystemEQ-v1.3.0.dmg",
       "category": "dmg",
-      "downloads": 180,
+      "downloads": 181,
       "size": 11620550
     },
     {
@@ -448,7 +448,7 @@
       "version": "v1.4.9",
       "name": "SystemEQ-v1.4.9.dmg",
       "category": "dmg",
-      "downloads": 730,
+      "downloads": 734,
       "size": 18063982
     },
     {
@@ -457,7 +457,7 @@
       "version": "v1.5.0",
       "name": "appcast.xml",
       "category": "other",
-      "downloads": 64,
+      "downloads": 122,
       "size": 2826
     },
     {
@@ -466,7 +466,7 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0.zip",
       "category": "zip",
-      "downloads": 16,
+      "downloads": 26,
       "size": 18240147
     },
     {
@@ -475,7 +475,7 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0-homebrew.dmg",
       "category": "homebrew",
-      "downloads": 13,
+      "downloads": 26,
       "size": 18239334
     },
     {
@@ -484,19 +484,19 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0.dmg",
       "category": "dmg",
-      "downloads": 32,
+      "downloads": 66,
       "size": 18239334
     }
   ],
-  "updated_at": "2026-11-28T14:13:08+00:00",
+  "updated_at": "2026-11-29T14:15:58+00:00",
   "history_since": "2026-11-04",
   "daily_change": {
     "total": 62,
-    "dmg": 33,
-    "zip": 16,
+    "dmg": 39,
+    "zip": 10,
     "homebrew": 13,
-    "other": 64,
-    "total_all_assets": 126
+    "other": 58,
+    "total_all_assets": 120
   },
   "source": "https://github.com/denzam/SystemEQ-for-Mac/releases",
   "definition": "Official SystemEQ DMG, ZIP and dedicated Homebrew-file downloads, including updates and repeat downloads; not unique users or installations. Historical Homebrew downloads remain in DMG. ZIP includes app updates. Other release attachments are counted separately. GitHub-generated source archives have no exposed download count."
