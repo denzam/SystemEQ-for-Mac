@@ -204,10 +204,14 @@ struct GlassCard<Content: View>: View {
     }
 
     @AppStorage("useGlassEffect") private var useGlassEffect = true
+    @ObservedObject private var themeManager = AppThemeManager.shared
 
     var body: some View {
         ZStack {
-            if useGlassEffect {
+            if themeManager.currentTheme.isViceNeon {
+                cornerShape
+                    .fill(Color(red: 0.07, green: 0.03, blue: 0.14).opacity(0.48))
+            } else if useGlassEffect {
                 VisualEffectBackground(material: .sidebar, blendingMode: .behindWindow)
                     .clipShape(cornerShape)
                 cornerShape
@@ -222,9 +226,30 @@ struct GlassCard<Content: View>: View {
         }
         .overlay(
             cornerShape
-                .strokeBorder(useGlassEffect ? Color.white.opacity(0.12) : Color.white.opacity(0.06), lineWidth: 1)
+                .strokeBorder(
+                    themeManager.currentTheme.isViceNeon
+                        ? AnyShapeStyle(
+                            LinearGradient(
+                                colors: [
+                                    themeManager.currentTheme.accentColor.opacity(0.55),
+                                    themeManager.currentTheme.secondaryAccent.opacity(0.45),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        : AnyShapeStyle(useGlassEffect ? Color.white.opacity(0.12) : Color.white.opacity(0.06)),
+                    lineWidth: 1
+                )
         )
-        .shadow(color: .black.opacity(0.25), radius: 16, x: 0, y: 6)
+        .shadow(
+            color: themeManager.currentTheme.isViceNeon
+                ? themeManager.currentTheme.accentColor.opacity(0.18)
+                : .black.opacity(0.25),
+            radius: 16,
+            x: 0,
+            y: 6
+        )
     }
 }
 

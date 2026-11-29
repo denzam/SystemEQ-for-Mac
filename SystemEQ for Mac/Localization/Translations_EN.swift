@@ -538,6 +538,26 @@ enum EnglishTranslations {
         .dbCheckFailed: "⚠️ Could not check: %@",
         .dbVersionUnavailable: "could not read the local database version",
         .equalizerCurve: "Equalizer Curve",
-        .equalizerFlat: "Flat (all bands at 0 dB)"
+        .equalizerFlat: "Flat (all bands at 0 dB)",
+        .phoneMicCalibrationTitle: "Phone Mic Calibration (QR)",
+        .phoneMicCalibrationDesc: "Open the local QR connector in your browser and automatically apply room correction on top of your active preset.",
+        .phoneMicSpeakersMode: "Speakers",
+        .phoneMicHeadphonesMode: "Headphones",
+        .phoneMicHeadphonesNotice: "Phone mic room calibration is only relevant for speakers.",
+        .phoneMicOpenQR: "Open QR for Phone",
+        .phoneMicStopServer: "Stop QR Server",
+        .phoneMicStatusApplied: "Applied %d room filter(s) (measurements: %d)",
+        .phoneMicStatusWaiting: "Server running. Scan the QR code with your phone and take a measurement...",
+        .phoneMicCASetupURL: "One-time iPhone certificate setup: %@",
+        .abActiveFiltersCount: "%d filter(s)",
+        .abNowPlayingOriginal: "Now playing: A — Original (unfiltered)",
+        .abNowPlayingFiltered: "Now playing: B — Room correction (%@)",
+        .roomSpeakersTab: "Room (Speakers)",
+        .themeSectionTitle: "Appearance Theme",
+        .themeSectionDesc: "Choose light, dark, or neon skin for the interface",
+        .themeSystem: "System",
+        .themeLight: "Light",
+        .themeDark: "Dark",
+        .themeViceNeon: "Vice Neon"
     ]
 }

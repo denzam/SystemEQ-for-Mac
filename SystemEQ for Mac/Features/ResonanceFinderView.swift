@@ -10,8 +10,14 @@ import Combine
 import SwiftUI
 
 struct ResonanceFinderView: View {
+    let embedded: Bool
+
     @EnvironmentObject var localization: LocalizationManager
     @StateObject private var sineSweep = SineSweepGenerator()
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
 
     @State private var currentFrequency: Double = 1000.0
     @State private var detectedResonances: [ResonancePoint] = []
@@ -21,27 +27,18 @@ struct ResonanceFinderView: View {
     @State private var refreshID = UUID()
 
     var body: some View {
-        FeatureWindowContainer(
-            title: .resonanceFinder,
-            subtitle: .resonanceFinderDesc,
-            windowSize: .large,
-            hasScrollView: true
-        ) {
-            VStack(spacing: 24) {
-                // Info card - what this tool does
-                infoCard
-
-                // Current frequency display
-                frequencyDisplay
-
-                // Sweep controls
-                sweepControls
-
-                // Quick test buttons
-                quickTestSection
-
-                // Detected resonances list
-                resonancesSection
+        Group {
+            if embedded {
+                finderContent
+            } else {
+                FeatureWindowContainer(
+                    title: .resonanceFinder,
+                    subtitle: .resonanceFinderDesc,
+                    windowSize: .large,
+                    hasScrollView: true
+                ) {
+                    finderContent
+                }
             }
         }
         .onDisappear {
@@ -54,6 +51,16 @@ struct ResonanceFinderView: View {
             refreshID = UUID()
         }
         .id(refreshID)
+    }
+
+    private var finderContent: some View {
+        VStack(spacing: 24) {
+            infoCard
+            frequencyDisplay
+            sweepControls
+            quickTestSection
+            resonancesSection
+        }
     }
 
     // MARK: - Info Card

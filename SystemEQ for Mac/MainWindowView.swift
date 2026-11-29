@@ -26,6 +26,7 @@ struct MainWindowView: View {
                     CrossfadeText(.mainWindowTitle, localization: localizationManager)
                         .font(AppTypography.displaySmall)
                         .foregroundColor(AppColors.primary)
+                        .viceNeonHeading()
 
                     CrossfadeText(.mainSubtitle, localization: localizationManager)
                         .font(AppTypography.bodySmall)
@@ -58,7 +59,10 @@ struct MainWindowView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 380)
         .frame(maxWidth: 380)
-        .background(.clear)
+        .background {
+            ThemedWindowBackground(scene: .main)
+        }
+        .applyAppTheme()
         .shadow(color: .black.opacity(0.2), radius: 24, x: 0, y: 8)
         .blurOnLanguageChange()
         .onAppear {

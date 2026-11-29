@@ -1,8 +1,8 @@
 {
   "features": [
     { "id": "calibration",           "title": "Calibration",            "enabled": true,  "order": 2 },
-    { "id": "subjectiveRoomTuning",  "title": "Subjective Room Tuning", "enabled": true,  "order": 3 },
-    { "id": "resonanceFinder",       "title": "Resonance Finder",       "enabled": true,  "order": 4 },
+    { "id": "subjectiveRoomTuning",  "title": "Subjective Room Tuning", "enabled": false, "order": 3 },
+    { "id": "resonanceFinder",       "title": "Resonance Finder",       "enabled": false, "order": 4 },
     { "id": "autoeq",                "title": "AutoEQ presets",         "enabled": true,  "order": 5 },
     { "id": "routing",               "title": "Routing",                "enabled": true,  "order": 6 },
     { "id": "settings",              "title": "Settings",               "enabled": true,  "order": 7 },

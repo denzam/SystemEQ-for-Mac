@@ -538,6 +538,26 @@ enum ItalianTranslations {
         .dbCheckFailed: "⚠️ Impossibile verificare: %@",
         .dbVersionUnavailable: "impossibile leggere la versione del database locale",
         .equalizerCurve: "Curva Equalizzatore",
-        .equalizerFlat: "Piatto (tutte le bande a 0 dB)"
+        .equalizerFlat: "Piatto (tutte le bande a 0 dB)",
+        .phoneMicCalibrationTitle: "Calibrazione con Telefono (QR)",
+        .phoneMicCalibrationDesc: "Apri il connettore QR locale nel browser e applica automaticamente la correzione stanza sopra il preset attivo.",
+        .phoneMicSpeakersMode: "Altoparlanti",
+        .phoneMicHeadphonesMode: "Cuffie",
+        .phoneMicHeadphonesNotice: "La calibrazione stanza con microfono del telefono è utile solo per gli altoparlanti.",
+        .phoneMicOpenQR: "Apri QR per Telefono",
+        .phoneMicStopServer: "Ferma Server QR",
+        .phoneMicStatusApplied: "Applicati %d filtri stanza (misurazioni: %d)",
+        .phoneMicStatusWaiting: "Server avviato. Scansiona il QR con il telefono ed esegui una misurazione...",
+        .phoneMicCASetupURL: "Configurazione certificato iPhone: %@",
+        .abActiveFiltersCount: "%d filtri",
+        .abNowPlayingOriginal: "In riproduzione: A — Originale (senza filtri)",
+        .abNowPlayingFiltered: "In riproduzione: B — Correzione stanza (%@)",
+        .roomSpeakersTab: "Stanza (Altoparlanti)",
+        .themeSectionTitle: "Tema Aspetto",
+        .themeSectionDesc: "Scegli un tema chiaro, scuro o neon per l'interfaccia",
+        .themeSystem: "Sistema",
+        .themeLight: "Chiara",
+        .themeDark: "Scura",
+        .themeViceNeon: "Vice Neon"
     ]
 }

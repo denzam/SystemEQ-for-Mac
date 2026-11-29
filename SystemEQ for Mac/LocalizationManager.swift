@@ -654,6 +654,26 @@ public enum LocalizedString: String, CaseIterable {
     case nativePermissionDesc
     case nativePermissionInstructions
     case nativeUnavailable
+    case phoneMicCalibrationTitle
+    case phoneMicCalibrationDesc
+    case phoneMicSpeakersMode
+    case phoneMicHeadphonesMode
+    case phoneMicHeadphonesNotice
+    case phoneMicOpenQR
+    case phoneMicStopServer
+    case phoneMicStatusApplied
+    case phoneMicStatusWaiting
+    case phoneMicCASetupURL
+    case abActiveFiltersCount
+    case abNowPlayingOriginal
+    case abNowPlayingFiltered
+    case roomSpeakersTab
+    case themeSectionTitle
+    case themeSectionDesc
+    case themeSystem
+    case themeLight
+    case themeDark
+    case themeViceNeon
 }
 
 // MARK: - Localization Data Structure

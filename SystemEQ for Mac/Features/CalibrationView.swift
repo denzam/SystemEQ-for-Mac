@@ -62,12 +62,14 @@ struct CalibrationView: View {
     @State private var isComparingClean: Bool = false
 
     enum CalibrationTab: CaseIterable, FeatureTab {
+        case roomCorrection
         case equalLoudness
         case profiles
         case comparison
 
         var id: String {
             switch self {
+            case .roomCorrection: "roomCorrection"
             case .equalLoudness: "equalLoudness"
             case .profiles: "profiles"
             case .comparison: "comparison"
@@ -76,6 +78,7 @@ struct CalibrationView: View {
 
         func localizedTitle(_ localization: LocalizationManager) -> String {
             switch self {
+            case .roomCorrection: localization.localized(.roomSpeakersTab)
             case .equalLoudness: localization.localized(.equalLoudness)
             case .profiles: localization.localized(.profiles)
             case .comparison: localization.localized(.abCompare)
@@ -103,6 +106,9 @@ struct CalibrationView: View {
             selectedTab: $selectedTab
         ) { tab in
             switch tab {
+            case .roomCorrection:
+                SubjectiveRoomTuningView(embedded: true)
+                    .environmentObject(localization)
             case .equalLoudness:
                 equalLoudnessSection
             case .profiles:
