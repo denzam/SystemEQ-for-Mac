@@ -59,54 +59,12 @@ enum AppStartup {
             }
         }
 
-        // Apply startup behavior based on user settings
-        let startupModeRaw = UserDefaults.standard.string(forKey: "eqStartupMode") ?? EQStartupMode
-            .restoreLastState.rawValue
-        let startupMode = EQStartupMode(rawValue: startupModeRaw) ?? .restoreLastState
-
-        if startupMode == .restoreLastState {
-            // 🔧 FIX: Restore preset values to UI WITHOUT applying filters
-            // Filters will be created only when user enables EQ
-            if let saved = PresetPersistence.loadPlaybackState() {
-                let engine = AudioEngine.shared
-                engine.restorePlayback(saved, sync: false)
-
-                // Restore EQ enabled state
-                let wasEnabled = UserDefaults.standard.bool(forKey: "eqWasEnabled")
-                if wasEnabled {
-                    if engine.setEnabled(true, persistState: false) {
-                        dlog("Restored last state: preset + EQ enabled", category: .preset)
-                    } else {
-                        dlog("Preset restored, but EQ routing could not start", level: .warning, category: .preset)
-                    }
-                } else {
-                    // EQ disabled - values loaded to UI but NO filters created
-                    engine.setEnabled(false, persistState: false)
-                    dlog(
-                        "Restored last state: preset loaded to UI, EQ disabled (no filters)",
-                        category: .preset
-                    )
-                }
-            }
-        } else if startupMode == .restorePresetOnly {
-            // Load preset but keep EQ disabled
-            if let saved = PresetPersistence.loadPlaybackState() {
-                let engine = AudioEngine.shared
-                engine.restorePlayback(saved, sync: false)
-
-                // Keep EQ disabled - NO filters created
-                engine.setEnabled(false, persistState: false)
-                dlog(
-                    "Restored preset to UI but EQ is disabled (no filters, user must enable manually)",
-                    category: .preset
-                )
-            }
-        } else if startupMode == .startClean {
-            // Start with flat EQ and disabled
-            let engine = AudioEngine.shared
-            engine.setEnabled(false, persistState: false)
-            dlog("Started clean - no preset loaded, EQ disabled", category: .preset)
-        }
+        await restoreStartupState(
+            engine: .shared,
+            calibration: .shared,
+            defaults: .standard,
+            playbackState: PresetPersistence.loadPlaybackState()
+        )
 
         // Issue #31: після відновлення — стежити за зміною пристрою виводу
         DevicePresetManager.shared.bind()
@@ -121,6 +79,68 @@ enum AppStartup {
                 level: .warning,
                 category: .routing
             )
+        }
+    }
+
+    static func restoreStartupState(
+        engine: AudioEngine,
+        calibration: CalibrationEngine,
+        defaults: UserDefaults,
+        playbackState saved: PresetPersistence.PlaybackState?
+    ) async {
+        // Apply startup behavior based on user settings
+        let startupModeRaw = defaults.string(forKey: "eqStartupMode") ?? EQStartupMode
+            .restoreLastState.rawValue
+        let startupMode = EQStartupMode(rawValue: startupModeRaw) ?? .restoreLastState
+
+        if startupMode == .restoreLastState {
+            // 🔧 FIX: Restore preset values to UI WITHOUT applying filters
+            // Filters will be created only when user enables EQ
+            if let saved {
+                engine.restorePlayback(saved, sync: false)
+            }
+
+            let enabledIntent = engine.enabledIntentRevision
+            let restoredCalibration = await calibration.restoreActiveProfile(for: startupMode)
+            guard engine.enabledIntentRevision == enabledIntent else { return }
+            if saved != nil || restoredCalibration {
+                // Restore EQ enabled state
+                let wasEnabled = defaults.bool(forKey: "eqWasEnabled")
+                if wasEnabled {
+                    if engine.setEnabled(true, persistState: false) {
+                        dlog("Restored last state: preset + EQ enabled", category: .preset)
+                    } else {
+                        dlog("Preset restored, but EQ routing could not start", level: .warning, category: .preset)
+                    }
+                } else if calibration.activeProfile == nil || restoredCalibration {
+                    // EQ disabled - values loaded to UI but NO filters created
+                    engine.setEnabled(false, persistState: false)
+                    dlog(
+                        "Restored last state: preset loaded to UI, EQ disabled (no filters)",
+                        category: .preset
+                    )
+                }
+            }
+        } else if startupMode == .restorePresetOnly {
+            // Load preset but keep EQ disabled
+            if let saved {
+                engine.restorePlayback(saved, sync: false)
+            }
+            let enabledIntent = engine.enabledIntentRevision
+            let restoredCalibration = await calibration.restoreActiveProfile(for: startupMode)
+            guard engine.enabledIntentRevision == enabledIntent else { return }
+            if saved != nil || restoredCalibration, calibration.activeProfile == nil || restoredCalibration {
+                // Keep EQ disabled - NO filters created
+                engine.setEnabled(false, persistState: false)
+                dlog(
+                    "Restored preset to UI but EQ is disabled (no filters, user must enable manually)",
+                    category: .preset
+                )
+            }
+        } else if startupMode == .startClean {
+            // Start with flat EQ and disabled
+            engine.setEnabled(false, persistState: false)
+            dlog("Started clean - no preset loaded, EQ disabled", category: .preset)
         }
     }
 }

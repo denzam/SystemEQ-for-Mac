@@ -192,6 +192,7 @@ public final class AudioEngine: ObservableObject {
     private let disableRouting: (Bool) -> Void
     private let isRoutingRetryPending: () -> Bool
     private var pendingDeferredEnablePersistState: Bool?
+    private(set) var enabledIntentRevision: UInt64 = 0
     private static let outputBoostGainKey = "outputBoostGain"
 
     // MARK: - Singleton
@@ -418,6 +419,7 @@ public final class AudioEngine: ObservableObject {
     /// намір користувача, інакше наступні запуски перестають відновлювати EQ.
     @discardableResult
     func setEnabled(_ enabled: Bool, persistState: Bool = true) -> Bool {
+        if persistState { enabledIntentRevision &+= 1 }
         coreAudioEngine.setEnabled(enabled)
 
         // Enable/disable routing based on EQ state

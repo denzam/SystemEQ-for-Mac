@@ -4512,6 +4512,118 @@ final class CalibrationProfileTests: XCTestCase {
         }
     }
 
+    func testRestoredProfilePreservesPreampAndMeasuredDSPWithBypassAcrossRestart() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager.default.removeItem(at: directory) } catch { XCTFail("Cleanup failed: \(error)") }
+        }
+        let url = directory.appendingPathComponent("profiles.json")
+        var bands = [Float](repeating: 0, count: 31)
+        bands[17] = 4
+        let profile = CalibrationProfile(
+            name: "Combined",
+            type: .equalLoudness,
+            bands: bands,
+            notchFilters: [.init(frequency: 125, gain: -8, q: 4)],
+            overallGainDB: -2
+        )
+        try JSONEncoder().encode([profile]).write(to: url)
+
+        // Case 1: Manual preamp preserved when autoNormalizeCalibrationProfiles is off, and bypass respected
+        do {
+            let suite = "CalibrationRestoreDSP.\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(profile.id.uuidString, forKey: "activeCalibrationProfileID")
+            defaults.set(false, forKey: "eqWasEnabled")
+
+            var baseGains = [Float](repeating: 0, count: 10)
+            baseGains[5] = 2
+            PresetPersistence.savePlaybackState(mode: .tenBand, gains: baseGains, preamp: -5, in: defaults)
+
+            let core = CoreAudioEngine()
+            var enableCalls = 0
+            let engine = AudioEngine(
+                defaults: defaults,
+                coreAudioEngine: core,
+                enableRouting: { _ in enableCalls += 1; return true },
+                disableRouting: { _ in }
+            )
+            let calibration = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await AppStartup.restoreStartupState(
+                engine: engine,
+                calibration: calibration,
+                defaults: defaults,
+                playbackState: PresetPersistence.loadPlaybackState(in: defaults)
+            )
+
+            XCTAssertEqual(calibration.activeProfile, profile)
+            XCTAssertFalse(core.isEnabled)
+            XCTAssertEqual(enableCalls, 0)
+            XCTAssertEqual(engine.preampGain, -5, accuracy: 0.001)
+            // While bypassed, both EQ and room notch filters are bypassed in DSP
+            XCTAssertEqual(try measuredGain(core, frequency: 125, includingRoom: true), 0, accuracy: 0.05)
+
+            // Enabling EQ activates restored base EQ + calibration bands + overallGainDB + notchFilters
+            XCTAssertTrue(engine.setEnabled(true, persistState: false))
+            XCTAssertEqual(enableCalls, 1)
+            XCTAssertEqual(engine.preampGain, -5, accuracy: 0.001)
+            XCTAssertEqual(
+                try measuredGain(core, frequency: 125, includingRoom: true) - measuredGain(core, frequency: 125),
+                -8, accuracy: 0.2
+            )
+            XCTAssertEqual(try measuredGain(core, frequency: 1000), -1, accuracy: 0.1)
+        }
+
+        // Case 2: autoNormalizeCalibrationProfiles == true normalizes against restored base playback before routing
+        do {
+            let suite = "CalibrationRestoreAutoPreamp.\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(true, forKey: "autoNormalizeCalibrationProfiles")
+            defaults.set(true, forKey: "eqWasEnabled")
+            defaults.set(profile.id.uuidString, forKey: "activeCalibrationProfileID")
+            PresetPersistence.savePlaybackState(
+                mode: .tenBand, gains: [Float](repeating: 2, count: 10), preamp: 0, in: defaults
+            )
+
+            let core = CoreAudioEngine()
+            var preampOnEnable: Float = 0
+            var roomReadyOnEnable = false
+            var engineRef: AudioEngine?
+            let engine = AudioEngine(
+                defaults: defaults,
+                coreAudioEngine: core,
+                enableRouting: { _ in
+                    preampOnEnable = engineRef?.preampGain ?? 0
+                    roomReadyOnEnable = core.roomFilter != nil
+                    return true
+                },
+                disableRouting: { _ in }
+            )
+            engineRef = engine
+
+            let calibration = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await AppStartup.restoreStartupState(
+                engine: engine,
+                calibration: calibration,
+                defaults: defaults,
+                playbackState: PresetPersistence.loadPlaybackState(in: defaults)
+            )
+
+            XCTAssertEqual(calibration.activeProfile, profile)
+            XCTAssertTrue(roomReadyOnEnable)
+            XCTAssertEqual(preampOnEnable, engine.recommendedPreampGain(), accuracy: 0.001)
+            XCTAssertLessThan(preampOnEnable, 0)
+            XCTAssertEqual(engine.preampGain, engine.recommendedPreampGain(), accuracy: 0.001)
+            XCTAssertEqual(
+                try measuredGain(core, frequency: 125, includingRoom: true) - measuredGain(core, frequency: 125),
+                -8, accuracy: 0.2
+            )
+        }
+    }
+
     func testNativeRTMetricsStorageUninitializedReturnsNilAndStartsEpoch() throws {
         let storage = CoreAudioEngine.NativeRTMetricsStorage()
         XCTAssertNil(storage.snapshot())

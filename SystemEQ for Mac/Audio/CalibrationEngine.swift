@@ -205,13 +205,19 @@ public final class CalibrationEngine: ObservableObject {
     private var testToneBuffer: AVAudioPCMBuffer?
     private var isAudioEngineSetup: Bool = false
     private let eqEngine: AudioEngine
+    private let defaults: UserDefaults?
     private let storedProfilesURL: URL?
 
-    private let profilesQueue = DispatchQueue(label: "com.systemeq.calibration-profiles", qos: .utility)
+    private static let activeProfileIDKey = "activeCalibrationProfileID"
+
+    private let profilesQueue: DispatchQueue
     private let profilePersistenceState = ProfilePersistenceState()
     private var didFinishLoadingProfiles = false
+    private var lastLoadSucceeded = false
+    private var activeProfileSelectionRevision = 0
     private var profilesRevision = 0
     private var deletedProfileIDsWhileLoading: Set<UUID> = []
+    private var loadCompletionContinuations: [CheckedContinuation<Void, Never>] = []
 
     private enum ProfileMutation {
         case upsert(CalibrationProfile)
@@ -241,15 +247,19 @@ public final class CalibrationEngine: ObservableObject {
 
     init(
         eqEngine: AudioEngine = .shared,
+        defaults: UserDefaults? = nil,
         profilesURL: URL? = nil,
         audioEngine: AVAudioEngine? = nil,
         playerNode: AVAudioPlayerNode? = nil,
-        loadStoredProfiles: Bool = true
+        loadStoredProfiles: Bool = true,
+        profilesQueue: DispatchQueue = DispatchQueue(label: "com.systemeq.calibration-profiles", qos: .utility)
     ) {
         self.eqEngine = eqEngine
+        self.defaults = defaults ?? (profilesURL == nil && !TestHostRuntime.isActive ? .standard : nil)
         storedProfilesURL = profilesURL
         self.audioEngine = audioEngine
         self.playerNode = playerNode
+        self.profilesQueue = profilesQueue
         isAudioEngineSetup = audioEngine != nil && playerNode != nil
         if loadStoredProfiles { loadProfiles() } else { didFinishLoadingProfiles = true }
         // ⚡ OPTIMIZATION: Lazy initialization - setup audio engine only when needed
@@ -720,6 +730,9 @@ public final class CalibrationEngine: ObservableObject {
         profiles.removeAll { $0.id == profile.id }
         if activeProfile?.id == profile.id {
             deactivateProfile()
+        } else if persistedActiveProfileID() == profile.id {
+            clearPersistedActiveProfileID()
+            activeProfileSelectionRevision &+= 1
         }
         profilesDidChange(.delete(profile.id))
         dlog("🗑️ Deleted calibration profile: \(profile.name)", category: .calibration)
@@ -732,6 +745,8 @@ public final class CalibrationEngine: ObservableObject {
             return
         }
         activeProfile = profile
+        persistActiveProfileID(profile.id)
+        activeProfileSelectionRevision &+= 1
         if !eqEngine.coreAudioEngine.isRunning || !eqEngine.coreAudioEngine.isEnabled {
             if eqEngine.setEnabled(true) {
                 NotificationCenter.default.post(
@@ -746,9 +761,47 @@ public final class CalibrationEngine: ObservableObject {
 
     public func deactivateProfile() {
         activeProfile = nil
+        clearPersistedActiveProfileID()
+        activeProfileSelectionRevision &+= 1
         eqEngine.setCalibrationAdjustments(nil)
         eqEngine.coreAudioEngine.clearRoomNotchFilters()
         dlog("🔄 Deactivated calibration profile", category: .calibration)
+    }
+
+    @MainActor
+    @discardableResult
+    func restoreActiveProfile(for startupMode: EQStartupMode = .restoreLastState) async -> Bool {
+        guard startupMode != .startClean,
+              activeProfileSelectionRevision == 0,
+              activeProfile == nil,
+              let savedID = persistedActiveProfileID()
+        else { return false }
+
+        await waitForProfileLoad()
+
+        guard lastLoadSucceeded,
+              activeProfileSelectionRevision == 0,
+              activeProfile == nil,
+              persistedActiveProfileID() == savedID,
+              let profile = profiles.first(where: { $0.id == savedID }),
+              applyProfile(profile)
+        else { return false }
+        activeProfile = profile
+        dlog("✅ Restored active calibration profile: \(profile.name)", category: .calibration)
+        return true
+    }
+
+    private func persistedActiveProfileID() -> UUID? {
+        guard let raw = defaults?.string(forKey: Self.activeProfileIDKey) else { return nil }
+        return UUID(uuidString: raw)
+    }
+
+    private func persistActiveProfileID(_ id: UUID) {
+        defaults?.set(id.uuidString, forKey: Self.activeProfileIDKey)
+    }
+
+    private func clearPersistedActiveProfileID() {
+        defaults?.removeObject(forKey: Self.activeProfileIDKey)
     }
 
     private func applyProfile(_ profile: CalibrationProfile) -> Bool {
@@ -838,6 +891,7 @@ public final class CalibrationEngine: ObservableObject {
     }
 
     private func finishLoadingProfiles(_ result: Result<[CalibrationProfile]?, Error>, revision: Int) {
+        let loadSucceeded: Bool
         switch result {
         case let .success(loadedProfiles?):
             if profilesRevision != revision {
@@ -854,15 +908,34 @@ public final class CalibrationEngine: ObservableObject {
             } else {
                 profiles = loadedProfiles
             }
+            loadSucceeded = true
             dlog("✅ Loaded \(loadedProfiles.count) calibration profiles", category: .calibration)
         case .success(nil):
+            loadSucceeded = true
             dlog("ℹ️ No saved calibration profiles found", category: .calibration)
         case let .failure(error):
+            loadSucceeded = false
             dlog("❌ Failed to load profiles: \(error)", category: .calibration)
         }
 
+        lastLoadSucceeded = loadSucceeded
         didFinishLoadingProfiles = true
         deletedProfileIDsWhileLoading.removeAll()
+        let continuations = loadCompletionContinuations
+        loadCompletionContinuations.removeAll()
+        continuations.forEach { $0.resume() }
+    }
+
+    @MainActor
+    func waitForProfileLoad() async {
+        guard !didFinishLoadingProfiles else { return }
+        await withCheckedContinuation { continuation in
+            loadCompletionContinuations.append(continuation)
+        }
+    }
+
+    var isProfileLoadFinished: Bool {
+        didFinishLoadingProfiles
     }
 
     public func flushProfileWrites() {
