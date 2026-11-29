@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Security
 @testable import SystemEQ_for_Mac
 import XCTest
 
@@ -146,5 +147,15 @@ final class PhoneMicCalibrationTests: XCTestCase {
             128
         )
         XCTAssertEqual(PhoneMicCalibrationServer.parseContentLength(from: "GET / HTTP/1.1"), 0)
+    }
+
+    func testRejectsNonIdentityPKCS12Item() {
+        let items = [[kSecImportItemIdentity as String: NSNumber(value: 1)]] as CFArray
+        XCTAssertThrowsError(try PhoneMicCalibrationServer.identity(fromPKCS12Items: items))
+    }
+
+    func testRejectsEmptyPKCS12Items() {
+        let items = [[String: Any]]() as CFArray
+        XCTAssertThrowsError(try PhoneMicCalibrationServer.identity(fromPKCS12Items: items))
     }
 }

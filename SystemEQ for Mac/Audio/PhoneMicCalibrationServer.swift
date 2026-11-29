@@ -594,20 +594,31 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             [kSecImportExportPassphrase as String: passphrase] as CFDictionary,
             &items
         )
-        guard status == errSecSuccess,
-              let array = items as? [[String: Any]],
-              let first = array.first,
-              let identityAny = first[kSecImportItemIdentity as String] else {
+        guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
                 NSLocalizedDescriptionKey: "SecPKCS12Import failed (\(status)).",
             ])
         }
-        guard CFGetTypeID(identityAny as CFTypeRef) == SecIdentityGetTypeID() else {
+        return try identity(fromPKCS12Items: items)
+    }
+
+    nonisolated static func identity(fromPKCS12Items items: CFArray?) throws -> SecIdentity {
+        guard let array = items as? [[String: Any]],
+              let first = array.first,
+              let identityAny = first[kSecImportItemIdentity as String] else {
+            throw NSError(domain: "PhoneMicServer", code: 3, userInfo: [
+                NSLocalizedDescriptionKey: "SecPKCS12Import returned no identity.",
+            ])
+        }
+        let identityRef = identityAny as CFTypeRef
+        guard CFGetTypeID(identityRef) == SecIdentityGetTypeID() else {
             throw NSError(domain: "PhoneMicServer", code: 2, userInfo: [
                 NSLocalizedDescriptionKey: "SecPKCS12Import did not return a SecIdentity.",
             ])
         }
-        return unsafeBitCast(identityAny, to: SecIdentity.self)
+        // The CFTypeID check above guarantees this is a SecIdentity, not an arbitrary CF object.
+        // swiftlint:disable:next force_cast
+        return identityAny as! SecIdentity
     }
 
     private static func runOpenSSL(_ arguments: [String]) throws {
