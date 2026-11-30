@@ -62,7 +62,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
 
         guard let lanIP = Self.detectLANIPv4() else {
             hasError = true
-            statusMessage = "No active Wi-Fi/LAN IPv4 address detected."
+            statusMessage = LocalizationManager.shared.localized(.phoneMicNoNetwork)
             return
         }
 

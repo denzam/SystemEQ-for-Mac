@@ -98,7 +98,7 @@ struct MainWindowView: View {
         case .subjectiveRoomTuning: localizationManager.localized(.subjectiveRoomTuningDesc)
         case .resonanceFinder: localizationManager.localized(.resonanceFinderSubtitle)
         case .autoeq: localizationManager.localized(.featureAutoEQSubtitle)
-        case .personalized: "Hearing Profile (Premium)"
+        case .personalized: localizationManager.localized(.personalizedHearingProfile)
         case .phoneMicCalibration: localizationManager.localized(.phoneMicCalibrationSubtitle)
         case .routing: localizationManager.localized(.featureRoutingSubtitle)
         case .settings: localizationManager.localized(.featureSettingsSubtitle)

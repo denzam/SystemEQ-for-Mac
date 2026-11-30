@@ -4062,6 +4062,7 @@ final class CalibrationProfileTests: XCTestCase {
             let applied = core.activeLinearResponse.preampDB
             XCTAssertEqual(applied, -6, accuracy: 0.05)
 
+            engine.autoNormalizeCalibrationProfiles = true
             for _ in 0..<3 {
                 core.rebuildActiveEQFilter(sampleRate: 32000)
                 engine.reapplyCurrentFilters()

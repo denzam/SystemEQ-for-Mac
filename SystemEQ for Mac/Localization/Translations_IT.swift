@@ -549,6 +549,7 @@ enum ItalianTranslations {
         .phoneMicStopServer: "Ferma Server QR",
         .phoneMicStatusApplied: "Applicati %d filtri stanza (misurazioni: %d)",
         .phoneMicStatusWaiting: "Server avviato. Scansiona il QR con il telefono ed esegui una misurazione...",
+        .phoneMicNoNetwork: "Nessun indirizzo IPv4 Wi-Fi/LAN attivo rilevato.",
         .featureDisabled: "Questa funzione è disabilitata in questa build.",
         .phoneMicCASetupURL: "Configurazione certificato iPhone: %@",
         .abActiveFiltersCount: "%d filtri",
