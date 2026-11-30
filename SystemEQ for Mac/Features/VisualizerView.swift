@@ -27,12 +27,18 @@ struct VisualizerView: View {
                     title: .visualizerTitle,
                     subtitle: .visualizerStyleColorsSubtitle,
                     windowSize: .wide,
-                    hasScrollView: false
+                    hasScrollView: false,
+                    contentMaxWidth: nil
                 ) {
                     VStack(spacing: 0) {
                         // MARK: - Controls Bar
 
                         controlsBar
+                            .padding(12)
+                            .viceNeonCard(
+                                cornerRadius: 10,
+                                fallback: Color(NSColor.controlBackgroundColor).opacity(0.6)
+                            )
                             .padding(.horizontal, AppSpacing.lg)
                             .padding(.bottom, AppSpacing.sm)
 
@@ -111,41 +117,12 @@ struct VisualizerView: View {
     private var visualizationCanvas: some View {
         GeometryReader { geometry in
             ZStack {
-                Color.black
+                visualizerBackdrop
 
                 if helperClient.isRunning {
-                    // Helper is running - show info overlay
-                    VStack(spacing: AppSpacing.md) {
-                        Image(systemName: "waveform.circle.fill")
-                            .font(.system(size: 48))
-                            .foregroundColor(.purple.opacity(0.5))
-
-                        Text(localization.localized(.visualizerInSeparateWindow))
-                            .font(AppTypography.body)
-                            .foregroundColor(.secondary)
-
-                        Text(localization.localized(.dragProjectMWindowHint))
-                            .font(AppTypography.labelSmall)
-                            .foregroundColor(.secondary.opacity(0.7))
-
-                        Button(localization.localized(.showVisualizerWindow)) {
-                            helperClient.showWindow()
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
+                    visualizerRunningOverlay
                 } else {
-                    // Helper not running - show start button
-                    VStack(spacing: AppSpacing.md) {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 48))
-                            .foregroundColor(.purple)
-
-                        Button(localization.localized(.launchMilkDrop)) {
-                            startHelperWithFrame(geometry.frame(in: .global))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.purple)
-                    }
+                    visualizerIdleOverlay(frame: geometry.frame(in: .global))
                 }
             }
             .onChange(of: geometry.frame(in: .global)) { newFrame in
@@ -155,6 +132,117 @@ struct VisualizerView: View {
                 }
             }
         }
+    }
+
+    private var visualizerBackdrop: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.10, green: 0.03, blue: 0.18),
+                    Color(red: 0.22, green: 0.06, blue: 0.30),
+                    Color(red: 0.04, green: 0.12, blue: 0.18),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            RadialGradient(
+                colors: [Color.purple.opacity(0.35), Color.clear],
+                center: .center,
+                startRadius: 10,
+                endRadius: 360
+            )
+        }
+    }
+
+    private var visualizerIcon: some View {
+        ZStack {
+            Circle()
+                .fill(Color.purple.opacity(0.18))
+                .frame(width: 96, height: 96)
+            Image(systemName: "waveform.circle.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.pink, .cyan],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
+    }
+
+    private func visualizerIdleOverlay(frame: NSRect) -> some View {
+        VStack(spacing: 16) {
+            visualizerIcon
+
+            VStack(spacing: 6) {
+                Text("ProjectM")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.white)
+                Text(localization.localized(.visualizerInSeparateWindow))
+                    .font(AppTypography.body)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+
+            Button {
+                startHelperWithFrame(frame)
+            } label: {
+                Label(localization.localized(.launchMilkDrop), systemImage: "play.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 11)
+                    .background(
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: [.pink, .purple],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                    )
+            }
+            .buttonStyle(.plain)
+
+            Text(localization.localized(.dragProjectMWindowHint))
+                .font(AppTypography.labelSmall)
+                .foregroundColor(.white.opacity(0.5))
+        }
+        .padding(24)
+    }
+
+    private var visualizerRunningOverlay: some View {
+        VStack(spacing: 16) {
+            visualizerIcon
+
+            VStack(spacing: 6) {
+                Text("ProjectM")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.white)
+                Text(localization.localized(.visualizerInSeparateWindow))
+                    .font(AppTypography.body)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+
+            Button {
+                helperClient.showWindow()
+            } label: {
+                Label(localization.localized(.showVisualizerWindow), systemImage: "arrow.up.right.square")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 11)
+                    .background(Capsule().fill(Color.white.opacity(0.16)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            Text(localization.localized(.dragProjectMWindowHint))
+                .font(AppTypography.labelSmall)
+                .foregroundColor(.white.opacity(0.5))
+        }
+        .padding(24)
     }
 
     // MARK: - Lifecycle
@@ -192,7 +280,7 @@ struct VisualizerView: View {
     // MARK: - Controls Bar
 
     private var controlsBar: some View {
-        HStack(spacing: AppSpacing.md) {
+        HStack(spacing: AppSpacing.sm) {
             // Preset list browser
             Button(action: {
                 helperClient.requestPresetList()
@@ -227,7 +315,8 @@ struct VisualizerView: View {
                 }
             }
             .pickerStyle(.menu)
-            .frame(width: 120)
+            .tint(.primary)
+            .frame(width: 100)
             .help(localization.localized(.presetCategoryHelp))
 
             // Weight picker
@@ -238,7 +327,8 @@ struct VisualizerView: View {
                 Text("Heavy").tag("Heavy")
             }
             .pickerStyle(.menu)
-            .frame(width: 90)
+            .tint(.primary)
+            .frame(width: 80)
             .help(localization.localized(.presetWeightHelp))
 
             // Quality picker — lower = higher FPS on heavy presets
@@ -248,7 +338,8 @@ struct VisualizerView: View {
                 Text(localization.localized(.qualityHigh)).tag("High")
             }
             .pickerStyle(.menu)
-            .frame(width: 110)
+            .tint(.primary)
+            .frame(width: 120)
             .help(localization.localized(.visualizerQualityHelp))
 
             Divider()
@@ -264,7 +355,7 @@ struct VisualizerView: View {
     // MARK: - projectM Controls
 
     private var projectMControls: some View {
-        HStack(spacing: AppSpacing.md) {
+        HStack(spacing: AppSpacing.sm) {
             Button(action: {
                 helperClient.previousPreset()
             }) {
@@ -279,16 +370,20 @@ struct VisualizerView: View {
                     .font(AppTypography.labelSmall)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 200)
+                    .frame(maxWidth: 140, alignment: .leading)
                     .tooltip(helperClient.currentPresetName)
                 Text("\(helperClient.presetCount) presets")
                     .font(.system(size: 9))
                     .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, AppSpacing.sm)
-            .padding(.vertical, AppSpacing.xxs)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .frame(minWidth: 100, alignment: .leading)
             .background(Color.purple.opacity(0.2))
             .cornerRadius(AppRadius.xs)
+            .layoutPriority(1)
 
             Button(action: {
                 helperClient.nextPreset()
