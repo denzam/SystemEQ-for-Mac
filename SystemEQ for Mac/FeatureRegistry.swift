@@ -17,6 +17,7 @@ enum FeatureID: String, CaseIterable, Identifiable {
     case resonanceFinder // New - Sine Sweep tool for finding resonances
     case autoeq
     case personalized
+    case phoneMicCalibration
     case routing
     case settings
     case visualizer
@@ -38,11 +39,20 @@ final class FeatureRegistry: ObservableObject {
         Feature(id: .subjectiveRoomTuning, title: "Subjective Room Tuning", enabled: false, order: 3),
         Feature(id: .resonanceFinder, title: "Resonance Finder", enabled: false, order: 4),
         Feature(id: .autoeq, title: "AutoEQ presets", enabled: true, order: 5),
-        Feature(id: .personalized, title: "Personalized", enabled: true, order: 6),
-        Feature(id: .routing, title: "Routing", enabled: true, order: 7),
-        Feature(id: .settings, title: "Settings", enabled: true, order: 8),
-        Feature(id: .visualizer, title: "Visualizer", enabled: true, order: 9)
+        Feature(id: .personalized, title: "Personalized", enabled: false, order: 6),
+        Feature(id: .phoneMicCalibration, title: "Phone Mic Calibration", enabled: false, order: 7),
+        Feature(id: .routing, title: "Routing", enabled: true, order: 8),
+        Feature(id: .settings, title: "Settings", enabled: true, order: 9),
+        Feature(id: .visualizer, title: "Visualizer", enabled: true, order: 10)
     ]
+
+    /// Fail closed: an unknown or unreadable feature configuration must not expose
+    /// experimental features. Sensitive features are disabled in the default set too.
+    static let shared = FeatureRegistry()
+
+    func isEnabled(_ id: FeatureID) -> Bool {
+        features.first(where: { $0.id == id })?.enabled ?? false
+    }
 
     private struct FeaturesFile: Decodable {
         struct Item: Decodable { let id: String; let title: String; let enabled: Bool; let order: Int }

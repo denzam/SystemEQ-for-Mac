@@ -548,6 +548,7 @@ enum UkrainianTranslations {
         .phoneMicStopServer: "Зупинити QR-сервер",
         .phoneMicStatusApplied: "Застосовано %d фільтр(ів) кімнати (замірів: %d)",
         .phoneMicStatusWaiting: "Сервер запущено. Відскануйте QR-код телефоном та зробіть замір...",
+        .featureDisabled: "Ця функція вимкнена в цій збірці.",
         .phoneMicCASetupURL: "Одноразовий сертифікат для iPhone: %@",
         .abActiveFiltersCount: "%d фільтр(ів)",
         .abNowPlayingOriginal: "Зараз грає: A — Оригінал (без фільтрів)",

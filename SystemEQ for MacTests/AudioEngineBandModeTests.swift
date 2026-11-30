@@ -4056,6 +4056,7 @@ final class CalibrationProfileTests: XCTestCase {
             XCTAssertTrue(engine.applyDirectEQ(filters, preamp: 0))
 
             core.rebuildActiveEQFilter(sampleRate: 32000)
+            engine.reapplyCurrentFilters()
 
             XCTAssertFalse(engine.isDirectEQAvailable)
             XCTAssertLessThanOrEqual(engine.recommendedPreampGain(), -6)

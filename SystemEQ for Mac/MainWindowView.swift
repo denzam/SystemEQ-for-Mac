@@ -85,6 +85,7 @@ struct MainWindowView: View {
         case .resonanceFinder: "waveform.path.ecg"
         case .autoeq: "headphones"
         case .personalized: "brain.head.profile"
+        case .phoneMicCalibration: "qrcode.viewfinder"
         case .routing: "arrow.triangle.branch"
         case .settings: "gearshape"
         case .visualizer: "waveform"
@@ -98,6 +99,7 @@ struct MainWindowView: View {
         case .resonanceFinder: localizationManager.localized(.resonanceFinderSubtitle)
         case .autoeq: localizationManager.localized(.featureAutoEQSubtitle)
         case .personalized: "Hearing Profile (Premium)"
+        case .phoneMicCalibration: "Phone mic room measurement (experimental)"
         case .routing: localizationManager.localized(.featureRoutingSubtitle)
         case .settings: localizationManager.localized(.featureSettingsSubtitle)
         case .visualizer: localizationManager.localized(.featureVisualizerSubtitle)
@@ -116,6 +118,8 @@ struct MainWindowView: View {
             localizationManager.localized(.autoeqPresets)
         case .personalized:
             localizationManager.localized(.personalized)
+        case .phoneMicCalibration:
+            localizationManager.localized(.phoneMicCalibrationTitle)
         case .routing:
             localizationManager.localized(.routing)
         case .settings:

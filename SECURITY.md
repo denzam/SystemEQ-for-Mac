@@ -26,6 +26,12 @@ Network access is used for:
 - the ProjectM visualizer preset archive,
 - GitHub Releases (manual update checks, signed update feeds and package downloads).
 
+Experimental phone-microphone calibration code is compiled but disabled by
+default with the `phoneMicCalibration` feature flag. Its local HTTP/HTTPS
+server is not part of the supported release surface and must not be enabled
+until the remaining authentication, CA-fingerprint and connection-limit
+hardening is complete.
+
 Starting with v1.4.6, app updates use Sparkle. Checks and installation are
 initiated by the user; automatic checks, automatic downloads and system
 profiling are disabled. Requests include the app and updater version, without

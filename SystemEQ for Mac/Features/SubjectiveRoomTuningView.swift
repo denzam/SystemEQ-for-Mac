@@ -39,6 +39,7 @@ struct SubjectiveRoomTuningView: View {
     @State private var abComparisonProfile: CalibrationProfile?
     @State private var abComparisonID: UUID?
     @StateObject private var phoneServer = PhoneMicCalibrationServer()
+    @ObservedObject private var featureRegistry = FeatureRegistry.shared
     @State private var isSpeakersOutput: Bool = true
 
     enum TuningTab: String, CaseIterable, FeatureTab, Identifiable {
@@ -178,8 +179,10 @@ struct SubjectiveRoomTuningView: View {
             // Info about workflow
             workflowInfoCard
 
-            // Phone Mic QR Calibration (speakers only)
-            phoneMicCalibrationCard
+            // Phone Mic QR Calibration (experimental; fail-closed feature flag)
+            if featureRegistry.isEnabled(.phoneMicCalibration) {
+                phoneMicCalibrationCard
+            }
 
             // Manual frequency testing
             manualSection

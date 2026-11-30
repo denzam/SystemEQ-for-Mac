@@ -4,8 +4,10 @@
     { "id": "subjectiveRoomTuning",  "title": "Subjective Room Tuning", "enabled": false, "order": 3 },
     { "id": "resonanceFinder",       "title": "Resonance Finder",       "enabled": false, "order": 4 },
     { "id": "autoeq",                "title": "AutoEQ presets",         "enabled": true,  "order": 5 },
-    { "id": "routing",               "title": "Routing",                "enabled": true,  "order": 6 },
-    { "id": "settings",              "title": "Settings",               "enabled": true,  "order": 7 },
-    { "id": "visualizer",            "title": "Visualizer",              "enabled": true,  "order": 8 }
+    { "id": "personalized",           "title": "Personalized",           "enabled": false, "order": 6 },
+    { "id": "phoneMicCalibration",   "title": "Phone Mic Calibration",  "enabled": false, "order": 7 },
+    { "id": "routing",               "title": "Routing",                "enabled": true,  "order": 8 },
+    { "id": "settings",              "title": "Settings",               "enabled": true,  "order": 9 },
+    { "id": "visualizer",            "title": "Visualizer",              "enabled": true,  "order": 10 }
   ]
 }

@@ -54,6 +54,12 @@ public final class PhoneMicCalibrationServer: ObservableObject {
     public func start(onMeasurement: @escaping (PhoneMicAverageResult) -> Bool) {
         stop()
 
+        guard FeatureRegistry.shared.isEnabled(.phoneMicCalibration) else {
+            hasError = true
+            statusMessage = "Phone mic calibration is disabled in this build."
+            return
+        }
+
         guard let lanIP = Self.detectLANIPv4() else {
             hasError = true
             statusMessage = "No active Wi-Fi/LAN IPv4 address detected."
@@ -512,6 +518,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         )
         let caDir = appSupport.appendingPathComponent("SystemEQ/MicCalibrationCA", isDirectory: true)
         try FileManager.default.createDirectory(at: caDir, withIntermediateDirectories: true)
+        try setPermissions(0o700, on: caDir)
 
         let caCert = caDir.appendingPathComponent("ca_cert.pem")
         let caKey = caDir.appendingPathComponent("ca_key.pem")
@@ -540,6 +547,10 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             ])
         }
 
+        // The CA private key must never be group/world readable, including after upgrades.
+        try setPermissions(0o600, on: caKey)
+        try setPermissions(0o644, on: caCert)
+
         if !FileManager.default.fileExists(atPath: caDER.path) {
             try runOpenSSL(["x509", "-in", caCert.path, "-outform", "DER", "-out", caDER.path])
         }
@@ -547,10 +558,18 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         return (caCert, caKey, caDER)
     }
 
+    private static func setPermissions(_ mode: Int, on url: URL) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: mode)],
+            ofItemAtPath: url.path
+        )
+    }
+
     private static func createLeafIdentity(lanIP: String, caCert: URL, caKey: URL) throws -> SecIdentity {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("systemeq_tls_\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        try setPermissions(0o700, on: tmpDir)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
         let keyPath = tmpDir.appendingPathComponent("server.key")
@@ -573,6 +592,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             "-keyout", keyPath.path, "-out", csrPath.path,
             "-subj", "/CN=\(lanIP)",
         ])
+        try setPermissions(0o600, on: keyPath)
 
         try runOpenSSL([
             "x509", "-req", "-in", csrPath.path,
@@ -586,6 +606,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             "-in", crtPath.path, "-inkey", keyPath.path,
             "-out", p12Path.path, "-passout", "pass:\(passphrase)",
         ])
+        try setPermissions(0o600, on: p12Path)
 
         let p12Data = try Data(contentsOf: p12Path)
         var items: CFArray?

@@ -663,6 +663,7 @@ public enum LocalizedString: String, CaseIterable {
     case phoneMicStopServer
     case phoneMicStatusApplied
     case phoneMicStatusWaiting
+    case featureDisabled
     case phoneMicCASetupURL
     case abActiveFiltersCount
     case abNowPlayingOriginal

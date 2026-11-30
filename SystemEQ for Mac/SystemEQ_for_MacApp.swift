@@ -246,7 +246,7 @@ private struct IsolatedTestHostApp: App {
 
 struct SystemEQ_for_MacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var featureRegistry = FeatureRegistry()
+    @StateObject private var featureRegistry = FeatureRegistry.shared
     @StateObject private var audioRouter = AudioRouter.shared
     @StateObject private var audioEngine = AudioEngine.shared
     @StateObject private var localizationManager = LocalizationManager.shared
@@ -325,11 +325,23 @@ struct SystemEQ_for_MacApp: App {
         .windowResizability(.contentSize)
 
         Window("Personalized", id: FeatureID.personalized.rawValue) {
-            PersonalizedCalibrationView()
-                .environmentObject(localizationManager)
-                .background(WindowAccessor(id: FeatureID.personalized.rawValue, localizationKey: .personalized))
-                .frame(width: 900, height: 650)
-                .dynamicWindowTitle(id: FeatureID.personalized.rawValue, key: .personalized)
+            Group {
+                if featureRegistry.isEnabled(.personalized) {
+                    PersonalizedCalibrationView()
+                        .environmentObject(localizationManager)
+                        .background(WindowAccessor(
+                            id: FeatureID.personalized.rawValue,
+                            localizationKey: .personalized
+                        ))
+                        .frame(width: 900, height: 650)
+                        .dynamicWindowTitle(id: FeatureID.personalized.rawValue, key: .personalized)
+                } else {
+                    Text(localizationManager.localized(.featureDisabled))
+                        .font(AppTypography.body)
+                        .foregroundColor(.secondary)
+                        .frame(width: 900, height: 650)
+                }
+            }
         }
         .windowStyle(.titleBar)
         .windowResizability(.contentSize)

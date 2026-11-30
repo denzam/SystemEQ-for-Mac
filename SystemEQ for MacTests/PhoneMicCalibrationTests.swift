@@ -133,6 +133,16 @@ final class PhoneMicCalibrationTests: XCTestCase {
     }
 
     @MainActor
+    func testPhoneMicServerRefusesToStartWhenFeatureIsDisabled() {
+        let server = PhoneMicCalibrationServer()
+
+        server.start { _ in false }
+
+        XCTAssertFalse(server.isRunning)
+        XCTAssertTrue(server.hasError)
+    }
+
+    @MainActor
     func testGeneratesNativeQRCodeImageAndRejectsNegativeContentLength() {
         let img = PhoneMicCalibrationServer.generateQRImage(for: "https://192.168.1.177:8443/")
         XCTAssertNotNil(img)
