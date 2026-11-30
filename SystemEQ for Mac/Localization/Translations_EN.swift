@@ -540,6 +540,7 @@ enum EnglishTranslations {
         .equalizerCurve: "Equalizer Curve",
         .equalizerFlat: "Flat (all bands at 0 dB)",
         .phoneMicCalibrationTitle: "Phone Mic Calibration (QR)",
+        .phoneMicCalibrationSubtitle: "Phone microphone room measurement (experimental)",
         .phoneMicCalibrationDesc: "Open the local QR connector in your browser and automatically apply room correction on top of your active preset.",
         .phoneMicSpeakersMode: "Speakers",
         .phoneMicHeadphonesMode: "Headphones",

@@ -540,6 +540,7 @@ enum UkrainianTranslations {
         .equalizerCurve: "Крива еквалайзера",
         .equalizerFlat: "Лінійна (всі смуги на 0 дБ)",
         .phoneMicCalibrationTitle: "Калібрування через телефон (QR)",
+        .phoneMicCalibrationSubtitle: "Вимірювання кімнати мікрофоном телефону (експериментально)",
         .phoneMicCalibrationDesc: "Запустіть локальний QR-конектор у браузері та автоматично застосуйте корекцію кімнати поверх поточного пресета.",
         .phoneMicSpeakersMode: "Колонки",
         .phoneMicHeadphonesMode: "Навушники",

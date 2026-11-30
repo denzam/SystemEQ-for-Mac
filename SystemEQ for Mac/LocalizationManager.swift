@@ -655,6 +655,7 @@ public enum LocalizedString: String, CaseIterable {
     case nativePermissionInstructions
     case nativeUnavailable
     case phoneMicCalibrationTitle
+    case phoneMicCalibrationSubtitle
     case phoneMicCalibrationDesc
     case phoneMicSpeakersMode
     case phoneMicHeadphonesMode

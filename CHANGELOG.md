@@ -6,6 +6,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Allow AutoEQ preamps below −20 dB when deeper attenuation is required, without silently dropping Direct filters or applying calibration twice.
+- Keep 10/31 band previews from applying or persisting stale interpolated gains while Apply is pending.
+- Keep the experimental Personalized and phone-mic calibration features disabled by default; gate the phone-mic server and protect its local CA key.
+
 ## [1.5.0] — 2026-11-27
 
 Direct parametric EQ, community presets and clearer diagnostics for missing system audio.

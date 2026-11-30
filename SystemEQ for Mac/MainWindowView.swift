@@ -42,7 +42,7 @@ struct MainWindowView: View {
 
                 // Features List
                 VStack(spacing: AppSpacing.sm) {
-                    ForEach(featureRegistry.ordered()) { (feature: Feature) in
+                    ForEach(featureRegistry.ordered().filter { $0.id != .phoneMicCalibration }) { (feature: Feature) in
                         FeatureButton(
                             title: localizedTitle(for: feature.id),
                             icon: iconForFeature(feature.id),
@@ -99,7 +99,7 @@ struct MainWindowView: View {
         case .resonanceFinder: localizationManager.localized(.resonanceFinderSubtitle)
         case .autoeq: localizationManager.localized(.featureAutoEQSubtitle)
         case .personalized: "Hearing Profile (Premium)"
-        case .phoneMicCalibration: "Phone mic room measurement (experimental)"
+        case .phoneMicCalibration: localizationManager.localized(.phoneMicCalibrationSubtitle)
         case .routing: localizationManager.localized(.featureRoutingSubtitle)
         case .settings: localizationManager.localized(.featureSettingsSubtitle)
         case .visualizer: localizationManager.localized(.featureVisualizerSubtitle)

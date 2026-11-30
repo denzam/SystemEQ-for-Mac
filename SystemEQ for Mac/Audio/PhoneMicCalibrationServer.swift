@@ -56,7 +56,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
 
         guard FeatureRegistry.shared.isEnabled(.phoneMicCalibration) else {
             hasError = true
-            statusMessage = "Phone mic calibration is disabled in this build."
+            statusMessage = LocalizationManager.shared.localized(.featureDisabled)
             return
         }
 

@@ -540,6 +540,7 @@ enum ItalianTranslations {
         .equalizerCurve: "Curva Equalizzatore",
         .equalizerFlat: "Piatto (tutte le bande a 0 dB)",
         .phoneMicCalibrationTitle: "Calibrazione con Telefono (QR)",
+        .phoneMicCalibrationSubtitle: "Misurazione stanza con microfono del telefono (sperimentale)",
         .phoneMicCalibrationDesc: "Apri il connettore QR locale nel browser e applica automaticamente la correzione stanza sopra il preset attivo.",
         .phoneMicSpeakersMode: "Altoparlanti",
         .phoneMicHeadphonesMode: "Cuffie",
