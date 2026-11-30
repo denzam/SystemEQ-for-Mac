@@ -142,8 +142,20 @@ final class AutoEQImportTests: XCTestCase {
         for invalidRate in [Double.nan, 0, -48000, 16000, 400_000] {
             XCTAssertThrowsError(try EQConverter(sampleRate: invalidRate).prepare(validInput))
         }
-        let input = try AutoEQImportParser.parse("Preamp: -40 dB\nFilter 1: ON PK Fc 1000 Hz Gain 3 dB Q 1")
-        XCTAssertThrowsError(try EQConverter(sampleRate: 48000).prepare(input))
+        let input = try AutoEQImportParser.parse(
+            "Preamp: -40 dB\n" +
+                "Filter 1: ON PK Fc 1000 Hz Gain 30 dB Q 1\n" +
+                "Filter 2: ON PK Fc 1000 Hz Gain 30 dB Q 1\n" +
+                "Filter 3: ON PK Fc 1000 Hz Gain 30 dB Q 1"
+        )
+        XCTAssertNoThrow(try EQConverter(sampleRate: 48000).prepare(input))
+        let tooDeep = AutoEQImportedPreset(
+            response: .parametric([
+                AutoEQSourceFilter(frequency: 1000, gain: 3, q: 1, type: .peak)
+            ]),
+            preamp: -61
+        )
+        XCTAssertThrowsError(try EQConverter(sampleRate: 48000).prepare(tooDeep))
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try EQConverter(sampleRate: 48000).prepare(input)

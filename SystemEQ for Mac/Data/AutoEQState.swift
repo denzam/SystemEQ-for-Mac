@@ -31,6 +31,8 @@ final class AutoEQState: ObservableObject {
     struct Engine {
         let mode: () -> EQBandMode
         let setMode: (EQBandMode) -> Void
+        /// Preview-only mode change: updates the visible mode without applying or persisting.
+        var previewMode: ((EQBandMode) -> Void)?
         let gains: () -> [Float]
         let preamp: () -> Float
         let setPreamp: (Float) -> Void
@@ -64,6 +66,7 @@ final class AutoEQState: ObservableObject {
             engine: Engine(
                 mode: { engine.bandMode },
                 setMode: { engine.bandMode = $0 },
+                previewMode: { engine.previewBandMode($0) },
                 gains: { engine.getCurrentEQValues() },
                 preamp: { engine.preampGain },
                 setPreamp: { engine.setPreampGain($0) },
@@ -491,7 +494,7 @@ final class AutoEQState: ObservableObject {
         }
         guard let limit = engine.headroom(mode, gains) else { return nil }
         let value = min(Double(result.preamp), Double(limit))
-        return value.isFinite && value >= -20 ? value : nil
+        return value.isFinite && value >= Double(AppConstants.EQ.minimumAutomaticPreampDB) ? value : nil
     }
 
     func selectBandMode(_ mode: BandMode) {
@@ -501,7 +504,11 @@ final class AutoEQState: ObservableObject {
         let needsReview = importNeedsApply
         fixedApplySelected = true
         bandMode = mode
-        engine.setMode(mode.audioEngineMode)
+        if let previewMode = engine.previewMode {
+            previewMode(mode.audioEngineMode)
+        } else {
+            engine.setMode(mode.audioEngineMode)
+        }
         if let preparedImport {
             let result = preparedImport.result(for: mode.audioEngineMode)
             mapped = fittedMapping()
@@ -575,7 +582,7 @@ final class AutoEQState: ObservableObject {
             return false
         }
         let requested = Float(input.preamp ?? 0)
-        guard requested.isFinite, requested >= -20,
+        guard requested.isFinite, requested >= AppConstants.EQ.minimumAutomaticPreampDB,
               engine.applyDirect(filters, min(0, requested))
         else {
             report(AutoEQImportError.directUnavailable)
@@ -645,7 +652,7 @@ final class AutoEQState: ObservableObject {
             return false
         }
         let attenuation = min(Float(preampDB ?? 0), limit)
-        guard attenuation.isFinite, attenuation >= -20 else {
+        guard attenuation.isFinite, attenuation >= AppConstants.EQ.minimumAutomaticPreampDB else {
             report(AutoEQImportError.insufficientHeadroom)
             return false
         }

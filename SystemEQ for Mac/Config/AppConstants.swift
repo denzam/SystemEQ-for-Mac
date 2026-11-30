@@ -103,5 +103,10 @@ public enum AppConstants {
 
         /// Sample rate for EQ calculations
         public static let calculationSampleRate = 48000.0
+
+        /// Lowest automatic preamp attenuation. The manual preamp UI stays at -20...0 dB,
+        /// but deep AutoEQ corrections may require more headroom. Values below this bound
+        /// are rejected instead of silently dropping the Direct/parametric cascade.
+        nonisolated public static let minimumAutomaticPreampDB: Float = -60.0
     }
 }

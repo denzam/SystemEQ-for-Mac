@@ -1858,6 +1858,14 @@ public final class CoreAudioEngine: ObservableObject {
         value.isFinite ? max(-20.0, min(20.0, value)) : 0.0
     }
 
+    // 🔧 AutoEQ може вимагати глибшого ослаблення, ніж ручний діапазон −20…0 дБ.
+    // Глибокий, але скінченний preamp не має мовчки викидати Direct/parametric каскад.
+    nonisolated private static func sanitizedPreampDB(_ value: Float) -> Float {
+        value.isFinite
+            ? max(AppConstants.EQ.minimumAutomaticPreampDB, min(20.0, value))
+            : 0.0
+    }
+
     nonisolated static func sanitizedOutputBoost(_ value: Float) -> Float {
         value.isFinite ? min(max(value, 0.0), OutputSafetyProcessor.maximumBoostDB) : 0.0
     }
@@ -1871,7 +1879,7 @@ public final class CoreAudioEngine: ObservableObject {
     ) {
         clearDirectEQConfiguration()
         activeEQMode = .tenBand
-        let preamp = Self.sanitizedDB(preamp)
+        let preamp = Self.sanitizedPreampDB(preamp)
         let gains = gains.map(Self.sanitizedDB)
         let outputBoost = Self.sanitizedOutputBoost(outputBoost)
         self.preampGain = preamp
@@ -1902,7 +1910,7 @@ public final class CoreAudioEngine: ObservableObject {
     ) {
         clearDirectEQConfiguration()
         activeEQMode = .thirtyOneBand
-        let preamp = Self.sanitizedDB(preamp)
+        let preamp = Self.sanitizedPreampDB(preamp)
         let gains = gains.map(Self.sanitizedDB)
         let outputBoost = Self.sanitizedOutputBoost(outputBoost)
         self.preampGain = preamp
@@ -1966,7 +1974,7 @@ public final class CoreAudioEngine: ObservableObject {
     ) -> Float? {
         guard preamp.isFinite, AutoEQSourceFilter.validDirect(filters) else { return nil }
         let configuration = DirectEQConfiguration(
-            filters: filters, calibrationBands: calibrationBands, preamp: Self.sanitizedDB(preamp),
+            filters: filters, calibrationBands: calibrationBands, preamp: Self.sanitizedPreampDB(preamp),
             outputBoost: Self.sanitizedOutputBoost(outputBoost),
             calibrationPreamp: calibrationPreamp.isFinite ? min(0, max(-20, calibrationPreamp)) : 0
         )
@@ -1982,7 +1990,7 @@ public final class CoreAudioEngine: ObservableObject {
             calibrationPreamp: configuration.calibrationPreamp
         ) {
             let attenuation = min(configuration.preamp, limit)
-            if attenuation >= -20 {
+            if attenuation >= AppConstants.EQ.minimumAutomaticPreampDB {
                 let rate = Float(currentSampleRate)
                 let filter = BiquadFilterVDSP(sampleRate: rate)
                 filter.configure(

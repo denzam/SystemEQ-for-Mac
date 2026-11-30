@@ -579,7 +579,8 @@ extension EQConverter {
         let required = peak > 0.001 ? -ceil((peak + 0.2) * 10) / 10 : 0
         let declared = preset.legacyPreamp ? nil : preset.preamp
         let preamp = min(declared ?? 0, required)
-        guard preamp >= -20, lowCount > 0, maximum.isFinite else { throw AutoEQImportError.insufficientHeadroom }
+        guard preamp >= Double(AppConstants.EQ.minimumAutomaticPreampDB), lowCount > 0,
+              maximum.isFinite else { throw AutoEQImportError.insufficientHeadroom }
         return AutoEQFitResult(
             gains: gains,
             preamp: Float(preamp),

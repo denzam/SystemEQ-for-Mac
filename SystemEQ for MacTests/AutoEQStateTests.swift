@@ -14,6 +14,7 @@ final class AutoEQStateTests: XCTestCase {
         var rate = 48000.0
         var applyCount = 0
         var modeChangeCount = 0
+        var previewModeCount = 0
         var preampChangeCount = 0
         var enableCount = 0
         var records: [(DevicePresetRecord, String?)] = []
@@ -25,6 +26,7 @@ final class AutoEQStateTests: XCTestCase {
             AutoEQState.Engine(
                 mode: { self.mode },
                 setMode: { self.mode = $0; self.modeChangeCount += 1 },
+                previewMode: { self.mode = $0; self.previewModeCount += 1 },
                 gains: { self.gains },
                 preamp: { self.preamp },
                 setPreamp: { self.preamp = $0; self.preampChangeCount += 1 },
@@ -134,6 +136,18 @@ final class AutoEQStateTests: XCTestCase {
         XCTAssertEqual(harness.gains, [Float](repeating: 0, count: 10))
         XCTAssertEqual(harness.records.last?.0.directFilters, original.directFilters)
         XCTAssertEqual(state.appliedIdentity?.name, "Exact")
+    }
+
+    func testDirectApplyAcceptsPreampBelowTwenty() async throws {
+        let harness = Harness()
+        let state = owner(harness)
+        let deep = try AutoEQImportParser.parse("Preamp: -25 dB\nFilter 1: ON PK Fc 1000 Hz Gain 1 dB Q 1")
+        state.startImport(deep, identity: identity("Deep"), autoApply: false, preservePlayback: false)
+        try await waitForImport(state)
+
+        XCTAssertTrue(state.applyDirect())
+        XCTAssertEqual(harness.preamp, -25)
+        XCTAssertEqual(harness.direct, deep.directFilters)
     }
 
     func testRejectedDirectImportDoesNotWritePlaybackIdentityOrDeviceRecord() async throws {
@@ -702,8 +716,11 @@ final class AutoEQStateTests: XCTestCase {
         try await importPreset(state)
         harness.enabled = false
         let before = harness.applyCount
+        let modeChangesBefore = harness.modeChangeCount
         state.selectBandMode(.thirtyOne)
         XCTAssertEqual(harness.mode, .thirtyOneBand)
+        XCTAssertEqual(harness.previewModeCount, 1)
+        XCTAssertEqual(harness.modeChangeCount, modeChangesBefore)
         XCTAssertEqual(state.bandMode, .thirtyOne)
         XCTAssertEqual(state.mapped.count, 31)
         XCTAssertTrue(state.importNeedsApply)
@@ -745,8 +762,11 @@ final class AutoEQStateTests: XCTestCase {
         try await importPreset(state)
         harness.limit = nil
         let before = harness.applyCount
+        let modeChangesBefore = harness.modeChangeCount
         state.selectBandMode(.thirtyOne)
         XCTAssertEqual(harness.mode, .thirtyOneBand)
+        XCTAssertEqual(harness.previewModeCount, 1)
+        XCTAssertEqual(harness.modeChangeCount, modeChangesBefore)
         XCTAssertEqual(state.bandMode, .thirtyOne)
         XCTAssertEqual(state.mapped.count, 31)
         XCTAssertTrue(state.importNeedsApply)

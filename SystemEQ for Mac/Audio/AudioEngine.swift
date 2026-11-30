@@ -273,6 +273,21 @@ public final class AudioEngine: ObservableObject {
         setupEQBands()
     }
 
+    /// Updates the visible band mode and rebuilds the band array for a preview,
+    /// without applying filters or persisting playback. AutoEQ uses this when a
+    /// 10↔31 switch is still awaiting an explicit Apply; the normal `bandMode`
+    /// didSet would otherwise apply and persist stale interpolated gains later.
+    func previewBandMode(_ mode: EQBandMode) {
+        guard bandMode != mode else {
+            syncBandsToMode()
+            return
+        }
+        restoringPlayback = true
+        bandMode = mode
+        restoringPlayback = false
+        syncBandsToMode()
+    }
+
     private static func interpolatedGain(at freq: Float, from previous: [EQBand]) -> Float {
         guard !previous.isEmpty else { return 0.0 }
         if let exact = previous.first(where: { abs($0.frequency - freq) < 0.5 }) {
@@ -409,6 +424,11 @@ public final class AudioEngine: ObservableObject {
     }
 
     func reapplyCurrentFilters() {
+        // A sample-rate or route change can invalidate the cached auto preamp.
+        // Recompute it while the new CoreAudio rate is already visible.
+        if autoNormalizeCalibrationProfiles {
+            preampGain = Self.sanitizedPreamp(recommendedPreampGain())
+        }
         syncToCoreAudioEngineImmediate()
     }
 
@@ -592,9 +612,15 @@ public final class AudioEngine: ObservableObject {
 
     func recommendedPreampGain() -> Float {
         if let directEQFilters {
-            return coreAudioEngine.directEQPreampLimit(
-                directEQFilters, calibrationBands: directCalibrationBands(), calibrationPreamp: calibrationOverallGainDB
-            ) ?? min(0, preampGain)
+            if let limit = coreAudioEngine.directEQPreampLimit(
+                directEQFilters, calibrationBands: directCalibrationBands(),
+                calibrationPreamp: calibrationOverallGainDB
+            ) {
+                return limit
+            }
+            // Direct analysis can fail on a Nyquist-incompatible rate or filter set.
+            // Keep the conservative calibration attenuation instead of returning 0 dB.
+            return min(0, preampGain + calibrationOverallGainDB)
         }
         let gains = bandMode.frequencies.map { Self.interpolatedGain(at: $0, from: bands) }
         let gain = FixedBandAutoPreamp.recommendedGain(
@@ -645,7 +671,9 @@ public final class AudioEngine: ObservableObject {
     }
 
     private static func sanitizedPreamp(_ gain: Float) -> Float {
-        gain.isFinite ? max(-20.0, min(20.0, gain)) : 0.0
+        gain.isFinite
+            ? max(AppConstants.EQ.minimumAutomaticPreampDB, min(20.0, gain))
+            : 0.0
     }
 
     private static func sanitizedOutputBoost(_ gain: Float) -> Float {

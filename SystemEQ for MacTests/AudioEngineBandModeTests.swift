@@ -1251,6 +1251,28 @@ final class AudioEngineBandModeTests: XCTestCase {
         XCTAssertEqual(engine.bands.map(\.gain), Array(repeating: Float(0), count: 10))
     }
 
+    func testPreviewBandModeResizesBandsWithoutApplyingStaleGains() throws {
+        let engine = try XCTUnwrap(isolatedEngine)
+        engine.previewBandMode(.tenBand)
+        let applied = [Float](repeating: 2, count: 10)
+        engine.applyEQValues(applied)
+        let appliedCoreGain = coreAudioEngine.getBandGain(index: 0)
+
+        engine.previewBandMode(.thirtyOneBand)
+
+        XCTAssertEqual(engine.bandMode, .thirtyOneBand)
+        XCTAssertEqual(engine.bands.count, 31)
+        XCTAssertEqual(engine.bands[0].gain, 2, accuracy: 0.001)
+        XCTAssertEqual(coreAudioEngine.getBandGain(index: 0), appliedCoreGain)
+
+        engine.previewBandMode(.tenBand)
+
+        XCTAssertEqual(engine.bandMode, .tenBand)
+        XCTAssertEqual(engine.bands.count, 10)
+        XCTAssertEqual(engine.bands[0].gain, 2, accuracy: 0.001)
+        XCTAssertEqual(coreAudioEngine.getBandGain(index: 0), appliedCoreGain)
+    }
+
     func testSetPreampGainRebuildsTheActiveFilter() throws {
         let suiteName = "AudioEngineBandModeTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -4011,6 +4033,53 @@ final class CalibrationProfileTests: XCTestCase {
         }
     }
 
+    func testDirectCascadeAllowsDeepAutomaticPreamp() throws {
+        try withProfile { engine, _, core, _ in
+            let boost = AutoEQSourceFilter(frequency: 80, gain: 20, q: 1, type: .peak)
+            XCTAssertTrue(engine.applyDirectEQ([boost], preamp: 0))
+            let applied = try XCTUnwrap(core.appliedDirectPreamp)
+            XCTAssertLessThan(applied, -20)
+            XCTAssertTrue(engine.isDirectEQAvailable)
+            XCTAssertEqual(core.vdspFilter?.activeFilterCount, 1)
+        }
+    }
+
+    func testDirectFallbackPreampIncludesCalibrationCut() throws {
+        try withProfile { engine, calibration, core, _ in
+            calibration.activateProfile(CalibrationProfile(
+                name: "Cut",
+                type: .equalLoudness,
+                bands: [Float](repeating: 0, count: 31),
+                overallGainDB: -6
+            ))
+            let filters = [AutoEQSourceFilter(frequency: 16000, gain: 0, q: 20, type: .notch)]
+            XCTAssertTrue(engine.applyDirectEQ(filters, preamp: 0))
+
+            core.rebuildActiveEQFilter(sampleRate: 32000)
+
+            XCTAssertFalse(engine.isDirectEQAvailable)
+            XCTAssertLessThanOrEqual(engine.recommendedPreampGain(), -6)
+        }
+    }
+
+    func testDirectCascadeHonorsRequestedPreampBelowTwenty() throws {
+        try withProfile { engine, _, core, _ in
+            let boost = AutoEQSourceFilter(frequency: 1000, gain: 6, q: 4, type: .peak)
+            XCTAssertTrue(engine.applyDirectEQ([boost], preamp: -25))
+            XCTAssertEqual(try XCTUnwrap(core.appliedDirectPreamp), -25, accuracy: 0.01)
+            XCTAssertTrue(engine.isDirectEQAvailable)
+        }
+    }
+
+    func testDirectCascadeRejectsPreampBeyondSafetyBound() throws {
+        try withProfile { engine, _, core, _ in
+            let boost = AutoEQSourceFilter(frequency: 80, gain: 20, q: 1, type: .peak)
+            XCTAssertFalse(engine.applyDirectEQ(Array(repeating: boost, count: 3), preamp: 0))
+            XCTAssertFalse(engine.isDirectEQAvailable)
+            XCTAssertNil(core.appliedDirectPreamp)
+        }
+    }
+
     func testDirectNotchIsExactAcrossBypassAndRateRecovery() throws {
         try withProfile { engine, _, core, defaults in
             let manual = [Float](repeating: 3, count: 10)
@@ -4059,8 +4128,7 @@ final class CalibrationProfileTests: XCTestCase {
             let rejected = [
                 AutoEQSourceFilter(frequency: 1000, gain: 0, q: .nan, type: .notch),
                 AutoEQSourceFilter(frequency: 16000, gain: 0, q: 20, type: .notch),
-                AutoEQSourceFilter(frequency: 1000, gain: 30, q: 1, type: .peak),
-                AutoEQSourceFilter(frequency: 15981.1042, gain: 21, q: 20, type: .peak)
+                AutoEQSourceFilter(frequency: 20, gain: 0, q: 20, type: .notch)
             ]
             for filter in rejected {
                 XCTAssertFalse(engine.applyDirectEQ([filter], preamp: 0))
@@ -4068,6 +4136,15 @@ final class CalibrationProfileTests: XCTestCase {
                 XCTAssertEqual(engine.directEQFilters, valid)
                 XCTAssertEqual(PresetPersistence.loadPlaybackState(in: defaults), saved)
             }
+
+            let tooDeep = Array(
+                repeating: AutoEQSourceFilter(frequency: 1000, gain: 30, q: 1, type: .peak),
+                count: 3
+            )
+            XCTAssertFalse(engine.applyDirectEQ(tooDeep, preamp: 0))
+            XCTAssertTrue(core.vdspFilter === activeFilter)
+            XCTAssertEqual(engine.directEQFilters, valid)
+            XCTAssertEqual(PresetPersistence.loadPlaybackState(in: defaults), saved)
         }
     }
 
