@@ -103,12 +103,14 @@ struct CalibrationView: View {
             title: .calibrationTitle,
             subtitle: .calibrationSubtitle,
             windowSize: .large,
+            contentOuterPadding: AppSpacing.xl,
             selectedTab: $selectedTab
         ) { tab in
             switch tab {
             case .roomCorrection:
                 SubjectiveRoomTuningView(embedded: true)
                     .environmentObject(localization)
+                    .padding(AppSpacing.xl)
             case .equalLoudness:
                 equalLoudnessSection
             case .profiles:
@@ -244,8 +246,7 @@ struct CalibrationView: View {
             Spacer()
         }
         .padding(14)
-        .background(Color.blue.opacity(0.05))
-        .cornerRadius(8)
+        .viceNeonCard(cornerRadius: 8, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     private var calibrationInfoPopoverContent: some View {
@@ -393,13 +394,13 @@ struct CalibrationView: View {
                         .padding(14)
                         .background(
                             selectedCalibrationMode == mode ?
-                                Color.blue.opacity(0.15) : Color.gray.opacity(0.05)
+                                Color.blue.opacity(0.25) : Color(red: 0.10, green: 0.04, blue: 0.18).opacity(0.56)
                         )
                         .cornerRadius(8)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
                                 .stroke(
-                                    selectedCalibrationMode == mode ? Color.blue : Color.clear,
+                                    selectedCalibrationMode == mode ? Color.blue : Color.white.opacity(0.18),
                                     lineWidth: 2
                                 )
                         )
@@ -446,13 +447,13 @@ struct CalibrationView: View {
                         .padding(.horizontal, 12)
                         .background(
                             selectedBandCount == count ?
-                                Color.blue.opacity(0.15) : Color.gray.opacity(0.05)
+                                Color.blue.opacity(0.25) : Color(red: 0.10, green: 0.04, blue: 0.18).opacity(0.56)
                         )
                         .cornerRadius(8)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
                                 .stroke(
-                                    selectedBandCount == count ? Color.blue : Color.clear,
+                                    selectedBandCount == count ? Color.blue : Color.white.opacity(0.18),
                                     lineWidth: 2
                                 )
                         )
@@ -493,8 +494,7 @@ struct CalibrationView: View {
             }
             .padding(.vertical, 12)
             .padding(.horizontal, 20)
-            .background(Color.blue.opacity(0.05))
-            .cornerRadius(8)
+            .viceNeonCard(cornerRadius: 8, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
 
             // Level adjustment
             VStack(spacing: 12) {
@@ -540,8 +540,7 @@ struct CalibrationView: View {
                 }
             }
             .padding(14)
-            .background(Color(NSColor.controlBackgroundColor))
-            .cornerRadius(8)
+            .viceNeonCard(cornerRadius: 8, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
 
             // Play/Stop button
             VStack(spacing: 8) {
@@ -614,7 +613,7 @@ struct CalibrationView: View {
                 }
             }
             .padding(12)
-            .background(Color.blue.opacity(0.03))
+            .background(Color.blue.opacity(0.08))
             .cornerRadius(6)
 
             // Continue button
@@ -636,8 +635,7 @@ struct CalibrationView: View {
             .disabled(!calibration.isReferenceSet)
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     private var frequencyCalibrationView: some View {
@@ -689,8 +687,7 @@ struct CalibrationView: View {
                     .padding(.vertical, 18)
                     .padding(.horizontal, 20)
                     .frame(maxWidth: .infinity)
-                    .background(Color.blue.opacity(0.05))
-                    .cornerRadius(10)
+                    .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
                 }
 
                 // Level adjustment
@@ -747,8 +744,7 @@ struct CalibrationView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(8)
+                .viceNeonCard(cornerRadius: 8, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
 
                 // Test controls
                 VStack(spacing: 12) {
@@ -912,7 +908,7 @@ struct CalibrationView: View {
                     }
                 }
                 .padding(12)
-                .background(Color.yellow.opacity(0.05))
+                .background(Color.yellow.opacity(0.10))
                 .cornerRadius(6)
 
                 // Progress indicator
@@ -936,8 +932,7 @@ struct CalibrationView: View {
                     .accentColor(.blue)
                 }
                 .padding(12)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(6)
+                .viceNeonCard(cornerRadius: 6, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
 
                 // Navigation
                 HStack(spacing: 12) {
@@ -988,8 +983,7 @@ struct CalibrationView: View {
                 }
             }
             .padding(18)
-            .background(Color(NSColor.controlBackgroundColor))
-            .cornerRadius(10)
+            .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         }
     }
 
@@ -1002,6 +996,8 @@ struct CalibrationView: View {
                 isOn: $audioEngine.autoNormalizeCalibrationProfiles
             )
             .help(localization.localized(.autoNormalizeCalibrationProfilesHelp))
+            .padding(14)
+            .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
 
             // Instructions card
             instructionsCard
@@ -1083,12 +1079,7 @@ struct CalibrationView: View {
             }
         }
         .padding(16)
-        .background(Color.blue.opacity(0.05))
-        .cornerRadius(8)
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.blue.opacity(0.2), lineWidth: 1)
-        )
+        .viceNeonCard(cornerRadius: 8, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     private var emptyProfilesView: some View {
@@ -1192,8 +1183,7 @@ struct CalibrationView: View {
             }
         }
         .padding(16)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(8)
+        .viceNeonCard(cornerRadius: 8, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     // MARK: - Comparison Section
@@ -1294,8 +1284,12 @@ struct CalibrationView: View {
                 }
             }
             .pickerStyle(.menu)
+            .tint(.primary)
             .frame(maxWidth: .infinity)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     private var comparisonControls: some View {
@@ -1351,8 +1345,7 @@ struct CalibrationView: View {
             }
         }
         .padding(20)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(12)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     // MARK: - New Profile Sheet

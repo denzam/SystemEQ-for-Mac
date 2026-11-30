@@ -42,7 +42,8 @@ struct RoutingView: View {
         FeatureWindowContainer(
             title: .routingTitle,
             subtitle: .routingDesc,
-            windowSize: .standard,
+            windowSize: .compact,
+            contentMaxWidth: 680,
             selectedTab: $selectedTab
         ) { tab in
             switch tab {
@@ -103,11 +104,10 @@ struct RoutingView: View {
 
             audioCaptureSection
         }
-        .padding(AppSpacing.xl)
     }
 
     private var nativeVolumeSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .center, spacing: 12) {
             Text(localization.localized(.nativeVolumeTitle))
                 .font(AppTypography.heading2)
             if nativeVolume.keyboardEnabled {
@@ -121,12 +121,14 @@ struct RoutingView: View {
                 }
             }
         }
+        .multilineTextAlignment(.center)
         .padding(AppSpacing.xl)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private var audioBackendSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.audioBackend))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
@@ -154,10 +156,9 @@ struct RoutingView: View {
             }
             .labelsHidden()
             .pickerStyle(.segmented)
-            HStack {
+            HStack(spacing: 12) {
                 Text(localization.localized(activeBackendKey))
                     .font(AppTypography.bodySmall)
-                Spacer()
                 if core.isRunning {
                     Text(
                         Measurement(value: core.processingSampleRate, unit: UnitFrequency.hertz),
@@ -166,8 +167,10 @@ struct RoutingView: View {
                     .font(AppTypography.bodySmall)
                 }
             }
-            .foregroundColor(.secondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .foregroundColor(.primary)
         }
+        .multilineTextAlignment(.center)
         .padding(AppSpacing.xl)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
@@ -186,14 +189,14 @@ struct RoutingView: View {
     // MARK: - BlackHole Status Card
 
     private var blackHoleStatusCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 8) {
                 Image(systemName: audioRouter
                     .blackHoleDetected ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundColor(audioRouter.blackHoleDetected ? .green : .orange)
                     .font(AppTypography.heading1)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(spacing: 4) {
                     Text(localization.localized(.blackHole))
                         .font(AppTypography.heading2)
                     Text(audioRouter.blackHoleDetected ? localization.localized(.installed) : localization
@@ -201,8 +204,7 @@ struct RoutingView: View {
                         .font(AppTypography.bodySmall)
                         .foregroundColor(.secondary)
                 }
-
-                Spacer()
+                .multilineTextAlignment(.center)
 
                 if !audioRouter.blackHoleDetected {
                     Button(localization.localized(.download)) {
@@ -212,17 +214,18 @@ struct RoutingView: View {
                     .buttonStyle(.borderedProminent)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
 
             if !audioRouter.blackHoleDetected {
                 Text(localization.localized(.blackHoleRequiredForRouting))
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
                     .padding(.top, 4)
             }
         }
         .padding(AppSpacing.lg)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(12)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 
@@ -230,44 +233,48 @@ struct RoutingView: View {
 
     private var systemOutputCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
+            VStack(spacing: 8) {
                 Image(systemName: "speaker.wave.3")
                     .foregroundColor(.blue)
                     .font(AppTypography.heading1)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(spacing: 4) {
                     Text(localization.localized(.systemOutput))
                         .font(AppTypography.heading2)
                     Text(localization.localized(.systemOutputDesc))
                         .font(AppTypography.bodySmall)
                         .foregroundColor(.secondary)
                 }
-
-                Spacer()
+                .multilineTextAlignment(.center)
             }
+            .frame(maxWidth: .infinity, alignment: .center)
 
             VStack(alignment: .leading, spacing: 12) {
                 // Status indicator with refresh button
-                HStack {
-                    Circle()
-                        .fill(Self.isEQActive(engine: core) ? Color.green : Color.gray)
-                        .frame(width: 8, height: 8)
-                    Text(localization.localized(Self.isEQActive(engine: core) ? .eqActive : .eqInactive))
-                        .font(AppTypography.bodySmall)
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    Button(action: {
-                        Task {
-                            await audioRouter.refreshDevices()
-                        }
-                    }) {
-                        Label(localization.localized(.refresh), systemImage: "arrow.clockwise")
+                ZStack {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Self.isEQActive(engine: core) ? Color.green : Color.gray)
+                            .frame(width: 8, height: 8)
+                        Text(localization.localized(Self.isEQActive(engine: core) ? .eqActive : .eqInactive))
                             .font(AppTypography.bodySmall)
+                            .foregroundColor(.secondary)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .center)
+
+                    HStack {
+                        Spacer()
+                        Button(action: {
+                            Task {
+                                await audioRouter.refreshDevices()
+                            }
+                        }) {
+                            Label(localization.localized(.refresh), systemImage: "arrow.clockwise")
+                                .font(AppTypography.bodySmall)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
                 }
 
                 HStack(spacing: 12) {
@@ -290,6 +297,7 @@ struct RoutingView: View {
                     .buttonStyle(.bordered)
                     .tint(.red)
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
 
                 Divider()
 
@@ -313,6 +321,7 @@ struct RoutingView: View {
                     .buttonStyle(.bordered)
                     .disabled(!Self.isEQActive(engine: core))
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -328,6 +337,7 @@ struct RoutingView: View {
                 Text(localization.localized(.audioLevels))
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
 
                 // Input Peak Meter
                 meterRow(title: localization.localized(.input), peak: smoothedInputPeak)
@@ -341,8 +351,7 @@ struct RoutingView: View {
             // ⚡ REMOVED: .id(meterUpdateTrigger) was forcing full view recreation 30 times per second
         }
         .padding(AppSpacing.lg)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(12)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 
@@ -383,8 +392,8 @@ struct RoutingView: View {
     // MARK: - Audio Capture Section
 
     private var audioCaptureSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 4) {
                 Text(localization.localized(.inputDevice))
                     .font(AppTypography.heading2)
                 Text(localization
@@ -392,6 +401,8 @@ struct RoutingView: View {
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
 
             HStack {
                 Image(
@@ -399,15 +410,15 @@ struct RoutingView: View {
                 )
                 .foregroundColor(isInputCaptureAvailable ? .green : .orange)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(spacing: 2) {
                     Text(inputCaptureTitle)
                         .font(AppTypography.body)
                     Text(inputCaptureSubtitle)
                         .font(AppTypography.labelSmall)
                         .foregroundColor(.secondary)
                 }
-
-                Spacer()
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
@@ -415,8 +426,7 @@ struct RoutingView: View {
             .cornerRadius(6)
         }
         .padding(AppSpacing.lg)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(12)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 
@@ -452,20 +462,23 @@ struct RoutingView: View {
         selectedDevice: AudioDevice?,
         onSelect: @escaping (AudioDevice) -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 4) {
                 Text(title)
                     .font(AppTypography.heading2)
                 Text(subtitle)
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
 
             if devices.isEmpty {
                 Text("No devices found")
                     .font(AppTypography.body)
                     .foregroundColor(.secondary)
                     .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .center)
             } else {
                 ForEach(devices) { device in
                     Button(action: {
@@ -475,15 +488,15 @@ struct RoutingView: View {
                             Image(systemName: selectedDevice?.id == device.id ? "checkmark.circle.fill" : "circle")
                                 .foregroundColor(selectedDevice?.id == device.id ? .blue : .secondary)
 
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(spacing: 2) {
                                 Text(device.name)
                                     .font(AppTypography.body)
                                 Text(device.uid)
                                     .font(AppTypography.labelSmall)
                                     .foregroundColor(.secondary)
                             }
-
-                            Spacer()
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
                         }
                         .contentShape(Rectangle())
                     }
@@ -496,18 +509,18 @@ struct RoutingView: View {
             }
         }
         .padding(AppSpacing.lg)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(12)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 
     // MARK: - Checks Section
 
     private var checksSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.status))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             // Status checks
             blackHoleStatusCard
@@ -541,7 +554,6 @@ struct RoutingView: View {
                 routingSignalCard
             }
         }
-        .padding(AppSpacing.xl)
     }
 
     @ViewBuilder private var routingSignalCard: some View {
@@ -580,7 +592,7 @@ struct RoutingView: View {
     }
 
     private var microphoneAccessCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .center, spacing: AppSpacing.sm) {
             statusCheckCard(
                 title: localization.localized(.inputDevice),
                 status: .warning,
@@ -596,6 +608,7 @@ struct RoutingView: View {
             } label: {
                 Label(localization.localized(.grantPermission), systemImage: "mic")
             }
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
@@ -610,7 +623,7 @@ struct RoutingView: View {
                 .foregroundColor(status.color)
                 .font(AppTypography.heading2)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(spacing: 2) {
                 Text(title)
                     .font(AppTypography.heading3)
                     .fontWeight(.medium)
@@ -618,12 +631,11 @@ struct RoutingView: View {
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
             }
-
-            Spacer()
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(AppSpacing.md)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(AppRadius.md)
+        .viceNeonCard(cornerRadius: AppRadius.md, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 

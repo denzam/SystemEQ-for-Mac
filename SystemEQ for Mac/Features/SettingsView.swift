@@ -30,7 +30,8 @@ struct SettingsView: View {
         FeatureWindowContainer(
             title: .settingsTitle,
             subtitle: .settingsHeaderSubtitle,
-            windowSize: .compact
+            windowSize: .compact,
+            contentMaxWidth: 760
         ) {
             VStack(alignment: .leading, spacing: 20) {
                 // Language Section
@@ -71,15 +72,18 @@ struct SettingsView: View {
     // MARK: - Language Section
 
     private var languageSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.language))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             Text(localization.localized(.languageDesc))
                 .font(AppTypography.bodySmall)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 4)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             // Language Cards
             HStack(spacing: 12) {
@@ -154,13 +158,13 @@ struct SettingsView: View {
     // MARK: - Theme Section
 
     private var themeSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .center, spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: "paintbrush.fill")
                     .font(.system(size: 20))
                     .foregroundColor(themeManager.currentTheme.accentColor)
                     .frame(width: 32)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(spacing: 4) {
                     Text(localization.localized(.themeSectionTitle))
                         .font(AppTypography.body)
                         .foregroundColor(.primary)
@@ -168,6 +172,8 @@ struct SettingsView: View {
                         .font(AppTypography.bodySmall)
                         .foregroundColor(.secondary)
                 }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
 
             HStack(spacing: 8) {
@@ -232,7 +238,7 @@ struct SettingsView: View {
                     .font(.system(size: 20))
                     .foregroundColor(.blue)
                     .frame(width: 32)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(spacing: 4) {
                     Text(localization.localized(.glassDesignTitle))
                         .font(AppTypography.body)
                         .foregroundColor(.primary)
@@ -240,26 +246,32 @@ struct SettingsView: View {
                         .font(AppTypography.bodySmall)
                         .foregroundColor(.secondary)
                 }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420, alignment: .center)
             }
         }
         .toggleStyle(SwitchToggleStyle(tint: .blue))
         .padding(AppSpacing.xl)
         .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     // MARK: - EQ Startup Section
 
     private var eqStartupSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.eqStartupBehaviorTitle))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             Text(localization.localized(.eqStartupBehaviorDesc))
                 .font(AppTypography.bodySmall)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 4)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             // Startup Mode Cards
             VStack(spacing: 12) {
@@ -285,7 +297,7 @@ struct SettingsView: View {
                     .foregroundColor(mode.color == "blue" ? .blue : (mode.color == "orange" ? .orange : .green))
                     .frame(width: 32)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(spacing: 4) {
                     Text(mode.displayName)
                         .font(AppTypography.body)
                         .foregroundColor(.primary)
@@ -294,8 +306,8 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Spacer()
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
                 if startupMode == mode {
                     Image(systemName: "checkmark.circle.fill")
@@ -324,10 +336,11 @@ struct SettingsView: View {
     // MARK: - General Section
 
     private var generalSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.general))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             VStack(spacing: 0) {
                 Toggle(isOn: $launchManager.isEnabled) {
@@ -336,6 +349,7 @@ struct SettingsView: View {
                             .foregroundColor(.purple)
                             .frame(width: 24)
                         Text(localization.localized(.launchAtLogin))
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .toggleStyle(SwitchToggleStyle(tint: .blue))
@@ -356,6 +370,7 @@ struct SettingsView: View {
                             .foregroundColor(.blue)
                             .frame(width: 24)
                         Text(localization.localized(.showMenuBarIcon))
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .toggleStyle(SwitchToggleStyle(tint: .blue))
@@ -375,6 +390,7 @@ struct SettingsView: View {
                             .foregroundColor(.orange)
                             .frame(width: 24)
                         Text(localization.localized(.hideDockIcon))
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .toggleStyle(SwitchToggleStyle(tint: .blue))
@@ -400,6 +416,7 @@ struct SettingsView: View {
                             .foregroundColor(.green)
                             .frame(width: 24)
                         Text(localization.localized(.autoSwitchPresetPerDevice))
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .toggleStyle(SwitchToggleStyle(tint: .blue))
@@ -414,15 +431,18 @@ struct SettingsView: View {
     }
 
     private var appUpdateSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.appUpdates))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             Text(localization.localized(.appUpdatesDesc))
                 .font(AppTypography.bodySmall)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 4)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
@@ -436,9 +456,8 @@ struct SettingsView: View {
                         AppUpdateChecker.currentVersion
                     ))
                     .font(AppTypography.body)
-
-                    Spacer()
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
 
                 appUpdateStatus
 
@@ -447,6 +466,7 @@ struct SettingsView: View {
                     set: { appUpdateChecker.setAutomaticChecksEnabled($0) }
                 )) {
                     Text(localization.localized(.automaticAppUpdates))
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .disabled(appUpdateChecker.startupFailed)
 
@@ -454,6 +474,8 @@ struct SettingsView: View {
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .center)
 
                 Button {
                     appUpdateChecker.checkForUpdates()
@@ -465,6 +487,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!appUpdateChecker.canCheckForUpdates)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
             .padding()
             .background(Color(NSColor.textBackgroundColor).opacity(0.05))
@@ -480,6 +503,8 @@ struct SettingsView: View {
             Text(localization.localized(.appUpdateCheckFailed))
                 .font(AppTypography.bodySmall)
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
@@ -491,10 +516,11 @@ struct SettingsView: View {
     @State private var dbVersion = ""
 
     private var databaseSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.eqDatabase))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             let stats = dbStats
             let version = dbVersion
@@ -635,25 +661,31 @@ struct SettingsView: View {
     }
 
     private var diagnosticsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.diagnostics))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             Text(localization.localized(.diagnosticsDesc))
                 .font(AppTypography.bodySmall)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 4)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             Text(localization.localized(.diagnosticsPrivacy))
                 .font(AppTypography.bodySmall)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 4)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             Button(action: prepareFeedback) {
                 Label(localization.localized(.reportProblem), systemImage: "envelope")
             }
             .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, alignment: .center)
 
             HStack(spacing: 12) {
                 Button(action: exportDiagnosticReport) {
@@ -677,6 +709,7 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, alignment: .center)
 
             if let diagnosticReportURL {
                 HStack(spacing: 12) {
@@ -693,6 +726,7 @@ struct SettingsView: View {
             }
         }
         .padding(AppSpacing.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
     }
@@ -874,10 +908,11 @@ struct SettingsView: View {
     // MARK: - Links Section
 
     private var linksSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .center, spacing: 16) {
             Text(localization.localized(.links))
                 .font(AppTypography.heading2)
                 .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             VStack(spacing: 12) {
                 linkButton(
@@ -937,8 +972,8 @@ struct SettingsView: View {
                     NSCursor.pop()
                 }
             }
-            Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func revealAppInFinder() {

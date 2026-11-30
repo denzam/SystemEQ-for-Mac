@@ -231,20 +231,20 @@ struct GlassCard<Content: View>: View {
                         ? AnyShapeStyle(
                             LinearGradient(
                                 colors: [
-                                    themeManager.currentTheme.accentColor.opacity(0.55),
-                                    themeManager.currentTheme.secondaryAccent.opacity(0.45),
+                                    themeManager.currentTheme.accentColor.opacity(0.28),
+                                    themeManager.currentTheme.secondaryAccent.opacity(0.20),
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                         : AnyShapeStyle(useGlassEffect ? Color.white.opacity(0.12) : Color.white.opacity(0.06)),
-                    lineWidth: 1
+                    lineWidth: 0.75
                 )
         )
         .shadow(
             color: themeManager.currentTheme.isViceNeon
-                ? themeManager.currentTheme.accentColor.opacity(0.18)
+                ? themeManager.currentTheme.accentColor.opacity(0.10)
                 : .black.opacity(0.25),
             radius: 16,
             x: 0,
@@ -541,39 +541,86 @@ struct FeatureButton: View {
     let subtitle: String
     let action: () -> Void
 
+    @State private var isHovered = false
+    @ObservedObject private var themeManager = AppThemeManager.shared
+
+    private var neonHover: Bool {
+        isHovered && themeManager.currentTheme.isViceNeon
+    }
+
+    private var titleColor: Color {
+        neonHover ? .white : AppColors.primary
+    }
+
+    private var subtitleColor: Color {
+        neonHover ? Color.white.opacity(0.90) : AppColors.secondary
+    }
+
+    private var iconColor: Color {
+        neonHover ? .white : AppColors.accent
+    }
+
+    private var neonGlow: Color {
+        themeManager.currentTheme.accentColor.opacity(neonHover ? 0.55 : 0)
+    }
+
+    private var idleFill: Color {
+        themeManager.currentTheme.isViceNeon ? Color.white.opacity(0.035) : Color.primary.opacity(0.04)
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: AppSpacing.md) {
                 // Icon
                 Image(systemName: icon)
-                    .font(.system(size: 20))
-                    .foregroundColor(AppColors.accent)
-                    .frame(width: 32, height: 32)
-                    .background(AppColors.accent.opacity(0.15))
+                    .font(.system(size: 22))
+                    .foregroundColor(iconColor)
+                    .shadow(color: neonGlow, radius: neonHover ? 4 : 0)
+                    .frame(width: 36, height: 36)
+                    .background((neonHover ? Color.white : AppColors.accent).opacity(0.15))
                     .cornerRadius(AppRadius.sm)
 
                 // Text
                 VStack(alignment: .leading, spacing: AppSpacing.xxs) {
                     Text(title)
-                        .font(AppTypography.body)
-                        .foregroundColor(AppColors.primary)
+                        .font(AppTypography.bodyLarge)
+                        .foregroundStyle(titleColor)
+                        .shadow(color: neonGlow, radius: neonHover ? 4 : 0)
 
                     Text(subtitle)
-                        .font(AppTypography.labelSmall)
-                        .foregroundColor(AppColors.secondary)
+                        .font(AppTypography.label)
+                        .foregroundStyle(subtitleColor)
+                        .shadow(
+                            color: themeManager.currentTheme.secondaryAccent.opacity(neonHover ? 0.30 : 0),
+                            radius: neonHover ? 3 : 0
+                        )
                 }
 
                 Spacer()
 
                 // Arrow
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(AppColors.secondary)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(neonHover ? Color.white.opacity(0.9) : AppColors.secondary)
+                    .opacity(isHovered ? 1 : 0.55)
             }
-            .padding(AppSpacing.md)
-            .background(AppSpecialEffects.vibrant.opacity(0.5))
-            .cornerRadius(AppRadius.md)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: AppRadius.md)
+                    .fill(isHovered ? AppSpecialEffects.vibrant.opacity(0.72) : idleFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.md)
+                    .strokeBorder(Color.white.opacity(isHovered ? 0.24 : 0.06), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: AppRadius.md))
+            .animation(.easeOut(duration: 0.16), value: isHovered)
         }
         .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
     }
 }

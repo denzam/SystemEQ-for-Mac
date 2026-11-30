@@ -6,6 +6,7 @@
 //  Забезпечує консистентний дизайн, структуру та поведінку
 //
 
+import AppKit
 import SwiftUI
 
 // MARK: - Window Size Configuration
@@ -39,6 +40,8 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
     let windowSize: WindowSize
     let hasScrollView: Bool
     let showDividerAfterHeader: Bool
+    let contentMaxWidth: CGFloat?
+    let contentOuterPadding: CGFloat
 
     // Tab navigation (optional)
     @Binding var selectedTab: Tab?
@@ -64,6 +67,8 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
         windowSize: WindowSize = .standard,
         hasScrollView: Bool = true,
         showDividerAfterHeader: Bool = true,
+        contentMaxWidth: CGFloat? = 780,
+        contentOuterPadding: CGFloat = 0,
         @ViewBuilder content: @escaping () -> Content
     ) where Tab == NeverTab {
         self.title = title
@@ -71,6 +76,8 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
         self.windowSize = windowSize
         self.hasScrollView = hasScrollView
         self.showDividerAfterHeader = showDividerAfterHeader
+        self.contentMaxWidth = contentMaxWidth
+        self.contentOuterPadding = contentOuterPadding
         self._selectedTab = .constant(nil)
         self.showTabSelector = false
         self.content = { _ in content() }
@@ -83,6 +90,8 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
         windowSize: WindowSize = .standard,
         hasScrollView: Bool = true,
         showDividerAfterHeader: Bool = true,
+        contentMaxWidth: CGFloat? = 780,
+        contentOuterPadding: CGFloat = 0,
         selectedTab: Binding<Tab>,
         @ViewBuilder content: @escaping (Tab) -> Content
     ) {
@@ -91,6 +100,8 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
         self.windowSize = windowSize
         self.hasScrollView = hasScrollView
         self.showDividerAfterHeader = showDividerAfterHeader
+        self.contentMaxWidth = contentMaxWidth
+        self.contentOuterPadding = contentOuterPadding
         self._selectedTab = Binding(
             get: { Optional(selectedTab.wrappedValue) },
             set: { if let newValue = $0 { selectedTab.wrappedValue = newValue } }
@@ -127,7 +138,9 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
             if hasScrollView {
                 ScrollView {
                     contentSection
+                        .padding(.leading, contentMaxWidth == nil ? 0 : scrollbarCompensation)
                 }
+                .scrollIndicators(.hidden)
             } else {
                 contentSection
             }
@@ -157,6 +170,15 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
 
     // MARK: - Header Section
 
+    private var resolvedContentWidth: CGFloat? {
+        guard let contentMaxWidth else { return nil }
+        return contentMaxWidth + contentOuterPadding * 2
+    }
+
+    private var scrollbarCompensation: CGFloat {
+        NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+    }
+
     private var headerSection: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
@@ -174,8 +196,10 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
             Spacer()
         }
         .padding(.top, 52)
-        .padding(.horizontal, AppSpacing.lg)
+        .padding(.horizontal, contentMaxWidth == nil ? AppSpacing.lg : 0)
         .padding(.bottom, AppSpacing.md)
+        .frame(maxWidth: contentMaxWidth ?? .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     // MARK: - Tab Selector Section
@@ -193,15 +217,27 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
                         .padding(.vertical, 8)
                         .background(
                             currentTab == tab ?
-                                Color.blue.opacity(0.1) : Color.clear
+                                Color.blue.opacity(0.25) : Color.clear
                         )
                         .cornerRadius(6)
                 }
                 .buttonStyle(.plain)
             }
-            Spacer()
         }
-        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(maxWidth: contentMaxWidth ?? .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, contentMaxWidth == nil ? AppSpacing.lg : 0)
         .padding(.vertical, 8)
     }
 
@@ -211,7 +247,9 @@ struct FeatureWindowContainer<Content: View, Tab: FeatureTab>: View {
         VStack(alignment: .leading, spacing: 20) {
             content(selectedTab)
         }
-        .padding(.horizontal, AppSpacing.lg)
+        .frame(maxWidth: resolvedContentWidth ?? .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, contentMaxWidth == nil ? AppSpacing.lg : 0)
         .padding(.top, AppSpacing.lg)
         .padding(.bottom, AppSpacing.xxxl + AppSpacing.lg) // Extra padding for bottom content visibility
     }

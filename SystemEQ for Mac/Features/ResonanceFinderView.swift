@@ -199,8 +199,7 @@ struct ResonanceFinderView: View {
             }
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     // MARK: - Quick Test Section
@@ -362,8 +361,7 @@ struct ResonanceFinderView: View {
             }
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     // MARK: - Resonances Section
@@ -445,8 +443,7 @@ struct ResonanceFinderView: View {
             }
         }
         .padding(18)
-        .background(Color(NSColor.controlBackgroundColor))
-        .cornerRadius(10)
+        .viceNeonCard(cornerRadius: 10, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
     }
 
     // MARK: - Add Resonance Sheet

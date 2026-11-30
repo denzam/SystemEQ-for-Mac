@@ -20,21 +20,23 @@ struct MainWindowView: View {
 
     var body: some View {
         GlassCard(topCornersOnly: true) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .center, spacing: 0) {
                 // Header
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                VStack(alignment: .center, spacing: AppSpacing.xs) {
                     CrossfadeText(.mainWindowTitle, localization: localizationManager)
-                        .font(AppTypography.displaySmall)
+                        .font(.system(size: 27, weight: .bold))
                         .foregroundColor(AppColors.primary)
                         .viceNeonHeading()
 
                     CrossfadeText(.mainSubtitle, localization: localizationManager)
-                        .font(AppTypography.bodySmall)
+                        .font(.system(size: 16, weight: .regular))
                         .foregroundColor(AppColors.secondary)
                 }
-                .padding([.horizontal, .top], AppSpacing.lg)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, AppSpacing.xl)
+                .padding(.top, 20)
                 .padding(.bottom, AppSpacing.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
 
                 // AppDivider() // Not needed on glass
 
@@ -52,13 +54,15 @@ struct MainWindowView: View {
                         }
                     }
                 }
-                .padding(AppSpacing.lg)
+                .frame(maxWidth: 290)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, AppSpacing.xl)
+                .padding(.top, AppSpacing.xs)
+                .padding(.bottom, 20)
             }
             // Welcome Wizard is handled by sheet presentation now
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 380)
-        .frame(maxWidth: 380)
+        .frame(width: 460, height: 640, alignment: .top)
         .background {
             ThemedWindowBackground(scene: .main)
         }

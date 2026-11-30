@@ -329,7 +329,7 @@ struct SystemEQ_for_MacApp: App {
                 .environmentObject(audioRouter)
                 .environmentObject(CoreAudioEngine.shared)
                 .background(WindowAccessor(id: FeatureID.routing.rawValue, localizationKey: .routing))
-                .frame(width: 900, height: 650)
+                .frame(width: 720, height: 650)
                 .dynamicWindowTitle(id: FeatureID.routing.rawValue, key: .routing)
         }
         .windowStyle(.titleBar)
@@ -339,7 +339,7 @@ struct SystemEQ_for_MacApp: App {
             SettingsView()
                 .environmentObject(localizationManager)
                 .background(WindowAccessor(id: FeatureID.settings.rawValue, localizationKey: .settingsTitle))
-                .frame(width: 900, height: 650)
+                .frame(width: 820, height: 650)
                 .dynamicWindowTitle(id: FeatureID.settings.rawValue, key: .settingsTitle)
         }
         .windowStyle(.titleBar)
@@ -349,11 +349,10 @@ struct SystemEQ_for_MacApp: App {
             VisualizerView()
                 .environmentObject(localizationManager)
                 .background(WindowAccessor(id: FeatureID.visualizer.rawValue, localizationKey: .visualizer))
-                .frame(minWidth: 900, minHeight: 650)
+                .frame(width: 900, height: 650)
                 .dynamicWindowTitle(id: FeatureID.visualizer.rawValue, key: .visualizer)
         }
         .windowStyle(.titleBar)
-        .windowResizability(.contentMinSize)
-        .defaultSize(width: 900, height: 650)
+        .windowResizability(.contentSize)
     }
 }

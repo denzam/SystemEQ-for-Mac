@@ -139,17 +139,19 @@ struct ThemedWindowBackground: View {
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
                                 .frame(width: geo.size.width, height: geo.size.height)
-                                .saturation(1.12)
-                                .brightness(-0.08)
-                                .contrast(1.06)
+                                .scaleEffect(scene == .main ? 1.01 : 1.03)
+                                .blur(radius: scene == .main ? 2 : 3)
+                                .saturation(0.95)
+                                .brightness(0.06)
+                                .contrast(0.98)
                                 .clipped()
                         }
 
                         LinearGradient(
                             colors: [
-                                Color(red: 0.10, green: 0.03, blue: 0.18).opacity(0.42),
-                                Color(red: 0.18, green: 0.04, blue: 0.20).opacity(0.32),
-                                Color(red: 0.08, green: 0.03, blue: 0.16).opacity(0.46),
+                                Color(red: 0.10, green: 0.03, blue: 0.18).opacity(0.30),
+                                Color(red: 0.18, green: 0.04, blue: 0.20).opacity(0.20),
+                                Color(red: 0.08, green: 0.03, blue: 0.16).opacity(0.34),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -170,33 +172,50 @@ struct ViceNeonCardModifier: ViewModifier {
     let cornerRadius: CGFloat
     let fallbackColor: Color
     @ObservedObject private var themeManager = AppThemeManager.shared
+    @State private var isHovered = false
 
     func body(content: Content) -> some View {
-        if themeManager.currentTheme.isViceNeon {
-            content
-                .background(
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                        .fill(Color(red: 0.10, green: 0.04, blue: 0.18).opacity(0.56))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    themeManager.currentTheme.accentColor.opacity(0.50),
-                                    themeManager.currentTheme.secondaryAccent.opacity(0.40),
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-        } else {
-            content
-                .background(fallbackColor)
-                .cornerRadius(cornerRadius)
+        Group {
+            if themeManager.currentTheme.isViceNeon {
+                content
+                    .background(
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .fill(Color(red: 0.10, green: 0.04, blue: 0.18).opacity(isHovered ? 0.66 : 0.56))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        themeManager.currentTheme.accentColor.opacity(isHovered ? 0.78 : 0.50),
+                                        themeManager.currentTheme.secondaryAccent.opacity(isHovered ? 0.62 : 0.40),
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: isHovered ? 1.25 : 1
+                            )
+                    )
+                    .shadow(
+                        color: themeManager.currentTheme.accentColor.opacity(isHovered ? 0.22 : 0.08),
+                        radius: isHovered ? 10 : 4,
+                        x: 0,
+                        y: 3
+                    )
+            } else {
+                content
+                    .background(fallbackColor)
+                    .cornerRadius(cornerRadius)
+                    .shadow(
+                        color: .black.opacity(isHovered ? 0.12 : 0.06),
+                        radius: isHovered ? 8 : 3,
+                        x: 0,
+                        y: 2
+                    )
+            }
         }
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.16), value: isHovered)
     }
 }
 
