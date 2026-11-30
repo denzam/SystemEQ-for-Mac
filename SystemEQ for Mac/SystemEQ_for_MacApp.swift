@@ -194,6 +194,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        guard !isTestHost else { return false }
+        if let main = sender.windows.first(where: { $0.identifier?.rawValue == "main" }) {
+            if main.isMiniaturized { main.deminiaturize(nil) }
+            main.makeKeyAndOrderFront(nil)
+            sender.activate(ignoringOtherApps: true)
+        } else {
+            _ = WindowCoordinator.shared.focus(id: "main")
+        }
+        return true
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isTestHost else { return .terminateNow }
         if let terminationAction {
