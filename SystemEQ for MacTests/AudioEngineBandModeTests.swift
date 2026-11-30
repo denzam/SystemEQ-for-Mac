@@ -4044,7 +4044,7 @@ final class CalibrationProfileTests: XCTestCase {
         }
     }
 
-    func testDirectFallbackPreampIncludesCalibrationCut() throws {
+    func testDirectFallbackAppliesCalibrationOnce() throws {
         try withProfile { engine, calibration, core, _ in
             calibration.activateProfile(CalibrationProfile(
                 name: "Cut",
@@ -4059,7 +4059,14 @@ final class CalibrationProfileTests: XCTestCase {
             engine.reapplyCurrentFilters()
 
             XCTAssertFalse(engine.isDirectEQAvailable)
-            XCTAssertLessThanOrEqual(engine.recommendedPreampGain(), -6)
+            let applied = core.activeLinearResponse.preampDB
+            XCTAssertEqual(applied, -6, accuracy: 0.05)
+
+            for _ in 0..<3 {
+                core.rebuildActiveEQFilter(sampleRate: 32000)
+                engine.reapplyCurrentFilters()
+                XCTAssertEqual(core.activeLinearResponse.preampDB, applied, accuracy: 0.01)
+            }
         }
     }
 

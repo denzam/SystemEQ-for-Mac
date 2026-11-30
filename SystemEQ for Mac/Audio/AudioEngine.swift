@@ -619,8 +619,9 @@ public final class AudioEngine: ObservableObject {
                 return limit
             }
             // Direct analysis can fail on a Nyquist-incompatible rate or filter set.
-            // Keep the conservative calibration attenuation instead of returning 0 dB.
-            return min(0, preampGain + calibrationOverallGainDB)
+            // Calibration is added separately by CoreAudioEngine; keep only the base
+            // preamp here so the calibration term is not applied twice.
+            return min(0, preampGain)
         }
         let gains = bandMode.frequencies.map { Self.interpolatedGain(at: $0, from: bands) }
         let gain = FixedBandAutoPreamp.recommendedGain(
