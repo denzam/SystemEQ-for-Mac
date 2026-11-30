@@ -200,10 +200,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if main.isMiniaturized { main.deminiaturize(nil) }
             main.makeKeyAndOrderFront(nil)
             sender.activate(ignoringOtherApps: true)
-        } else {
-            _ = WindowCoordinator.shared.focus(id: "main")
+            return true
         }
-        return true
+        return WindowCoordinator.shared.focus(id: "main")
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
