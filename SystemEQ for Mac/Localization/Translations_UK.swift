@@ -447,7 +447,7 @@ enum UkrainianTranslations {
         .autoEQFavoritesLink: "Обрані",
         .autoEQFavoritesEmpty: "У вас ще немає збережених пресетів.",
         .autoEQMappedPreviewTitle: "Попередній перегляд фіксованих смуг",
-        .autoEQResponseLegend: "Попередня АЧХ суцільною лінією · Активна АЧХ пунктиром · ±20 дБ · Без урахування лімітера",
+        .autoEQResponseLegend: "Попередня АЧХ суцільною лінією · Активна АЧХ пунктиром · Без урахування лімітера",
         .autoEQLinearResponse: "Активна АЧХ · ±20 дБ · Без урахування лімітера",
         .quickImportHelp: "Імпорт безпосередньо з бази даних (миттєво!)",
         .autoEQImportFile: "Імпорт .txt",

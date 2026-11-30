@@ -447,7 +447,7 @@ enum EnglishTranslations {
         .autoEQFavoritesLink: "Favorites",
         .autoEQFavoritesEmpty: "You have no saved presets yet.",
         .autoEQMappedPreviewTitle: "Fixed-Band Preview",
-        .autoEQResponseLegend: "Solid preview · Dashed active response · ±20 dB · Before limiting",
+        .autoEQResponseLegend: "Solid preview · Dashed active response · Before limiting",
         .autoEQLinearResponse: "Active response · ±20 dB · Before limiting",
         .quickImportHelp: "Import directly from database (instant!)",
         .autoEQImportFile: "Import .txt",

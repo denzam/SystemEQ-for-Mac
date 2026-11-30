@@ -49,12 +49,7 @@ private func autoEQPanel(@ViewBuilder content: () -> some View) -> some View {
     }
     .padding(AppSpacing.lg)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color(NSColor.controlBackgroundColor).opacity(0.42))
-    .overlay {
-        RoundedRectangle(cornerRadius: AppRadius.lg)
-            .stroke(Color.secondary.opacity(0.14), lineWidth: 1)
-    }
-    .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
+    .viceNeonCard(cornerRadius: AppRadius.lg, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
 }
 
 struct AutoEQView: View {
@@ -181,7 +176,8 @@ struct AutoEQView: View {
         FeatureWindowContainer(
             title: .autoEQTitle,
             subtitle: .featureAutoEQSubtitle,
-            windowSize: .large
+            windowSize: .large,
+            contentMaxWidth: 860
         ) {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 activePresetSection
@@ -264,7 +260,11 @@ struct AutoEQView: View {
                         .foregroundStyle(isApplied ? Color.green : Color.secondary)
                         .imageScale(.medium)
 
-                    VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                    VStack(spacing: AppSpacing.xxs) {
+                        Text(localization.localized(.active).uppercased())
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+
                         Text(presetName)
                             .font(AppTypography.heading3)
                             .lineLimit(1)
@@ -283,8 +283,7 @@ struct AutoEQView: View {
                         .font(AppTypography.bodySmall)
                         .foregroundStyle(.secondary)
                     }
-
-                    Spacer()
+                    .multilineTextAlignment(.center)
 
                     if canToggleCurrentFavorite {
                         Button {
@@ -299,6 +298,7 @@ struct AutoEQView: View {
                             : localization.localized(.autoEQSaveToFavorites))
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
     }
@@ -314,7 +314,7 @@ struct AutoEQView: View {
             HStack(spacing: AppSpacing.sm) {
                 TextField(localization.localized(.searchHeadphonesModel), text: $searchText)
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: 360)
                     .disableAutocorrection(true)
 
                 Button(localization.localized(.autoEQQuickImport)) {
@@ -329,6 +329,7 @@ struct AutoEQView: View {
                         .controlSize(.small)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
 
             HStack(spacing: AppSpacing.md) {
                 Button {
@@ -340,8 +341,6 @@ struct AutoEQView: View {
                 .help(localization.localized(.autoEQImportFileHelp))
 
                 favoritesLink
-
-                Spacer()
 
                 if EQDatabase.shared.isAvailable {
                     if let s = indexStatus {
@@ -374,11 +373,13 @@ struct AutoEQView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
 
             if let e = searchError {
                 Text(e)
                     .font(AppTypography.bodySmall)
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
         }
     }
@@ -442,14 +443,14 @@ struct AutoEQView: View {
                 Text(name)
                     .font(AppTypography.bodySmall)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
 
-            HStack(alignment: .firstTextBaseline) {
+            HStack(spacing: 16) {
                 Text(showingBandLabel)
                     .font(AppTypography.bodySmall)
                     .foregroundStyle(.secondary)
-
-                Spacer()
 
                 if let p = presetState.preampDB {
                     Text(String(format: "%@: %+.1f dB", localization.localized(.autoEQPreamp), p))
@@ -457,6 +458,7 @@ struct AutoEQView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
 
             if let preparedImport = presetState.preparedImport, !presetState.importCurveEdited {
                 let result = preparedImport.result(for: presetState.bandMode.audioEngineMode)
@@ -497,6 +499,8 @@ struct AutoEQView: View {
             Text(localization.localized(.autoEQResponseLegend))
                 .font(AppTypography.bodySmall)
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             HStack(spacing: AppSpacing.sm) {
                 Button(localization.localized(.autoEQApply)) {
@@ -741,9 +745,8 @@ struct AutoEQView: View {
                     }
                 }
             }
-
-            Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private var directEQStatus: LocalizedString? {

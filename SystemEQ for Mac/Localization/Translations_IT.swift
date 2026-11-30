@@ -447,7 +447,7 @@ enum ItalianTranslations {
         .autoEQFavoritesLink: "Preferiti",
         .autoEQFavoritesEmpty: "Non hai ancora preset salvati.",
         .autoEQMappedPreviewTitle: "Anteprima a bande fisse",
-        .autoEQResponseLegend: "Anteprima continua · Risposta attiva tratteggiata · ±20 dB · Prima del limiter",
+        .autoEQResponseLegend: "Anteprima continua · Risposta attiva tratteggiata · Prima del limiter",
         .autoEQLinearResponse: "Risposta attiva · ±20 dB · Prima del limiter",
         .quickImportHelp: "Importa direttamente dal database (istantaneo!)",
         .autoEQImportFile: "Importa .txt",
