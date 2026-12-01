@@ -25,6 +25,12 @@ final class StatusItemController: NSObject {
     private var isApplyingVisibility = false
 
     func install() {
+        guard statusItem == nil else {
+            refresh()
+            refreshVisibility()
+            return
+        }
+
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(
             systemSymbolName: "slider.horizontal.3",
@@ -58,6 +64,11 @@ final class StatusItemController: NSObject {
         statusItem = nil
         menu = nil
         isApplyingVisibility = false
+    }
+
+    /// Read-only test/diagnostics view of the actual menu bar item state.
+    var isMenuBarIconVisible: Bool? {
+        statusItem?.isVisible
     }
 
     /// "Показувати іконку в меню" з Налаштувань. Коли Dock-іконка схована,
@@ -151,6 +162,7 @@ final class StatusItemController: NSObject {
             queue: .main
         ) { [weak self] _ in
             self?.refreshPresetLine()
+            self?.refreshVisibility()
         }
 
         languageObserver = NotificationCenter.default.addObserver(
