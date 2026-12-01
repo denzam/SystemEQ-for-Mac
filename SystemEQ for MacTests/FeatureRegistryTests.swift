@@ -32,4 +32,21 @@ final class FeatureRegistryTests: XCTestCase {
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
     }
+
+    func testMalformedFeaturesJSONIsRejected() {
+        XCTAssertNil(FeatureRegistry.decodeFeatures(Data("not-json".utf8)))
+    }
+
+    func testPartialFeaturesJSONDisablesMissingSensitiveFeatures() throws {
+        let data = Data(
+            """
+            {"features":[{"id":"calibration","title":"Calibration","enabled":true,"order":1}]}
+            """.utf8
+        )
+        let features = try XCTUnwrap(FeatureRegistry.decodeFeatures(data))
+        let registry = FeatureRegistry(features: features)
+
+        XCTAssertFalse(registry.isEnabled(.personalized))
+        XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+    }
 }

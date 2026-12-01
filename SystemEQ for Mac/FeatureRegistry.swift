@@ -78,6 +78,10 @@ final class FeatureRegistry: ObservableObject {
             url = u
         }
         guard let fileURL = url, let data = try? Data(contentsOf: fileURL) else { return nil }
+        return decodeFeatures(data)
+    }
+
+    static func decodeFeatures(_ data: Data) -> [Feature]? {
         guard let decoded = try? JSONDecoder().decode(FeaturesFile.self, from: data) else { return nil }
         return decoded.features.compactMap { item -> Feature? in
             guard let fid = FeatureID(rawValue: item.id) else { return nil }
