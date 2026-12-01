@@ -291,24 +291,45 @@ struct SystemEQ_for_MacApp: App {
         .windowResizability(.contentSize)
 
         Window("Subjective Room Tuning", id: FeatureID.subjectiveRoomTuning.rawValue) {
-            SubjectiveRoomTuningView()
-                .environmentObject(localizationManager)
-                .background(WindowAccessor(
-                    id: FeatureID.subjectiveRoomTuning.rawValue,
-                    localizationKey: .subjectiveRoomTuning
-                ))
-                .frame(width: 900, height: 650)
-                .dynamicWindowTitle(id: FeatureID.subjectiveRoomTuning.rawValue, key: .subjectiveRoomTuning)
+            Group {
+                if featureRegistry.isEnabled(.subjectiveRoomTuning) {
+                    SubjectiveRoomTuningView()
+                        .environmentObject(localizationManager)
+                        .background(WindowAccessor(
+                            id: FeatureID.subjectiveRoomTuning.rawValue,
+                            localizationKey: .subjectiveRoomTuning
+                        ))
+                        .frame(width: 900, height: 650)
+                        .dynamicWindowTitle(id: FeatureID.subjectiveRoomTuning.rawValue, key: .subjectiveRoomTuning)
+                } else {
+                    Text(localizationManager.localized(.featureDisabled))
+                        .font(AppTypography.body)
+                        .foregroundColor(.secondary)
+                        .frame(width: 900, height: 650)
+                }
+            }
         }
         .windowStyle(.titleBar)
         .windowResizability(.contentSize)
 
         Window("Resonance Finder", id: FeatureID.resonanceFinder.rawValue) {
-            ResonanceFinderView()
-                .environmentObject(localizationManager)
-                .background(WindowAccessor(id: FeatureID.resonanceFinder.rawValue, localizationKey: .resonanceFinder))
-                .frame(width: 900, height: 650)
-                .dynamicWindowTitle(id: FeatureID.resonanceFinder.rawValue, key: .resonanceFinder)
+            Group {
+                if featureRegistry.isEnabled(.resonanceFinder) {
+                    ResonanceFinderView()
+                        .environmentObject(localizationManager)
+                        .background(WindowAccessor(
+                            id: FeatureID.resonanceFinder.rawValue,
+                            localizationKey: .resonanceFinder
+                        ))
+                        .frame(width: 900, height: 650)
+                        .dynamicWindowTitle(id: FeatureID.resonanceFinder.rawValue, key: .resonanceFinder)
+                } else {
+                    Text(localizationManager.localized(.featureDisabled))
+                        .font(AppTypography.body)
+                        .foregroundColor(.secondary)
+                        .frame(width: 900, height: 650)
+                }
+            }
         }
         .windowStyle(.titleBar)
         .windowResizability(.contentSize)
