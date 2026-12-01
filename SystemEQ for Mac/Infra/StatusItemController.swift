@@ -22,6 +22,7 @@ final class StatusItemController: NSObject {
     private var cancellables: Set<AnyCancellable> = []
     private var presetObserver: NSObjectProtocol?
     private var languageObserver: NSObjectProtocol?
+    private var isApplyingVisibility = false
 
     func install() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -39,11 +40,40 @@ final class StatusItemController: NSObject {
         refreshVisibility()
     }
 
+    /// Removes the status item and observers. Used by tests and by a future
+    /// explicit teardown path; the app keeps the item for its whole lifetime.
+    func uninstall() {
+        if let presetObserver {
+            NotificationCenter.default.removeObserver(presetObserver)
+        }
+        if let languageObserver {
+            NotificationCenter.default.removeObserver(languageObserver)
+        }
+        presetObserver = nil
+        languageObserver = nil
+        cancellables.removeAll()
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+        }
+        statusItem = nil
+        menu = nil
+        isApplyingVisibility = false
+    }
+
     /// "Показувати іконку в меню" з Налаштувань. Коли Dock-іконка схована,
     /// SettingsView гарантує, що цей перемикач увімкнено — інакше застосунок
     /// стає недосяжним.
+    ///
+    /// NSStatusItem autosaves `isVisible` into UserDefaults and posts
+    /// `UserDefaults.didChangeNotification`; without this guard the observer
+    /// calls back into this method and recurses until the stack overflows.
     func refreshVisibility() {
+        guard !isApplyingVisibility else { return }
         let visible = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true
+        guard statusItem?.isVisible != visible else { return }
+
+        isApplyingVisibility = true
+        defer { isApplyingVisibility = false }
         statusItem?.isVisible = visible
     }
 
@@ -121,7 +151,6 @@ final class StatusItemController: NSObject {
             queue: .main
         ) { [weak self] _ in
             self?.refreshPresetLine()
-            self?.refreshVisibility()
         }
 
         languageObserver = NotificationCenter.default.addObserver(

@@ -379,6 +379,7 @@ struct SettingsView: View {
                     if !visible, hideDockIcon {
                         hideDockIcon = false
                     }
+                    StatusItemController.shared.refreshVisibility()
                 }
                 .padding()
 
