@@ -688,8 +688,21 @@ public final class CalibrationEngine: ObservableObject {
     public func updateProfile(_ profile: CalibrationProfile) -> Bool {
         guard profile.isValid, let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return false }
         if activeProfile?.id == profile.id {
-            guard applyProfile(profile) else { return false }
+            guard applyProfile(profile) else {
+                DiagnosticEventStore.shared.record("calibration.updated", details: [
+                    "profile": profile.name,
+                    "result": "applyFailed"
+                ])
+                return false
+            }
             activeProfile = profile
+            DiagnosticEventStore.shared.record("calibration.updated", details: [
+                "profile": profile.name,
+                "result": "applied",
+                "overallGainDB": String(format: "%.1f", profile.overallGainDB),
+                "notchCount": "\(profile.notchFilters.count)",
+                "activeBands": "\(profile.bands.filter { abs($0) >= 0.01 }.count)"
+            ])
         }
         profiles[index] = profile
         profilesDidChange(.upsert(profile))
@@ -741,6 +754,10 @@ public final class CalibrationEngine: ObservableObject {
     /// Activate profile
     public func activateProfile(_ profile: CalibrationProfile) {
         guard applyProfile(profile) else {
+            DiagnosticEventStore.shared.record("calibration.activateFailed", details: [
+                "profile": profile.name,
+                "reason": "invalidProfile"
+            ])
             dlog("Invalid calibration profile", category: .calibration)
             return
         }
@@ -756,15 +773,29 @@ public final class CalibrationEngine: ObservableObject {
                 )
             }
         }
+        DiagnosticEventStore.shared.record("calibration.activated", details: [
+            "profile": profile.name,
+            "overallGainDB": String(format: "%.1f", profile.overallGainDB),
+            "notchCount": "\(profile.notchFilters.count)",
+            "activeBands": "\(profile.bands.filter { abs($0) >= 0.01 }.count)",
+            "maxGainDB": String(format: "%.1f", profile.bands.max() ?? 0),
+            "minGainDB": String(format: "%.1f", profile.bands.min() ?? 0),
+            "eqEnabled": eqEngine.coreAudioEngine.isEnabled ? "true" : "false"
+        ])
         dlog("✅ Activated calibration profile: \(profile.name)", category: .calibration)
     }
 
     public func deactivateProfile() {
+        let previousProfile = activeProfile?.name ?? "none"
         activeProfile = nil
         clearPersistedActiveProfileID()
         activeProfileSelectionRevision &+= 1
         eqEngine.setCalibrationAdjustments(nil)
         eqEngine.coreAudioEngine.clearRoomNotchFilters()
+        DiagnosticEventStore.shared.record("calibration.deactivated", details: [
+            "profile": previousProfile,
+            "eqEnabled": eqEngine.coreAudioEngine.isEnabled ? "true" : "false"
+        ])
         dlog("🔄 Deactivated calibration profile", category: .calibration)
     }
 

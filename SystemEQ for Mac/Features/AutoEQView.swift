@@ -1657,6 +1657,10 @@ struct AutoEQView: View {
     @MainActor
 
     private func showImportError(_ error: Error) {
+        DiagnosticEventStore.shared.record("autoeq.importFailed", details: [
+            "error": String(describing: error),
+            "queryLength": "\(normalizedQuery.count)"
+        ])
         if let value = error as? AutoEQImportError, case let .invalidLine(line) = value {
             searchError = String(format: localization.localized(.autoEQImportLineError), Int32(clamping: line))
         } else if error as? AutoEQImportError == .insufficientHeadroom {

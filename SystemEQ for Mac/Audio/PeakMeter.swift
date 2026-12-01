@@ -72,6 +72,13 @@ public final class PeakMeter: ObservableObject {
 
     private var reportedNonFiniteOutputPeak = false
     private var limiterClearWorkItem: DispatchWorkItem?
+    private var limiterEngaged = false
+    private var limiterWindowStart: Date?
+    private var limiterWindowMaxReductionDB: Float = 0
+    private var limiterWindowMaxInputPeak: Float = 0
+    private var limiterWindowMaxOutputPeak: Float = 0
+    private var limiterWindowFlushWorkItem: DispatchWorkItem?
+    private let limiterWindowSeconds: TimeInterval = 15
     private var lastPublishedGeneration: Int32 = 0
     private var publicationTimer: DispatchSourceTimer?
 
@@ -88,6 +95,7 @@ public final class PeakMeter: ObservableObject {
     deinit {
         publicationTimer?.setEventHandler {}
         publicationTimer?.cancel()
+        limiterWindowFlushWorkItem?.cancel()
         publishedLevels.deallocate()
         publishedLimiterGain.deallocate()
         publishGeneration.deallocate()
@@ -188,6 +196,13 @@ public final class PeakMeter: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             self?.limiterClearWorkItem?.cancel()
             self?.limiterClearWorkItem = nil
+            self?.limiterWindowFlushWorkItem?.cancel()
+            self?.limiterWindowFlushWorkItem = nil
+            self?.limiterEngaged = false
+            self?.limiterWindowStart = nil
+            self?.limiterWindowMaxReductionDB = 0
+            self?.limiterWindowMaxInputPeak = 0
+            self?.limiterWindowMaxOutputPeak = 0
             self?.inputPeakLevel = 0.0
             self?.outputPeakLevel = 0.0
             self?.limiterGainReductionDB = 0.0
@@ -224,10 +239,23 @@ public final class PeakMeter: ObservableObject {
         if limiterGain < 0.999_9 {
             let reduction = max(0, -20 * log10(max(limiterGain, 0.000_001)))
             limiterGainReductionDB = reduction
+            limiterEngaged = true
+            if limiterWindowStart == nil {
+                limiterWindowStart = Date()
+                limiterWindowMaxReductionDB = 0
+                limiterWindowMaxInputPeak = 0
+                limiterWindowMaxOutputPeak = 0
+            }
+            limiterWindowMaxReductionDB = max(limiterWindowMaxReductionDB, reduction)
+            limiterWindowMaxInputPeak = max(limiterWindowMaxInputPeak, levels.input)
+            limiterWindowMaxOutputPeak = max(limiterWindowMaxOutputPeak, levels.output)
+            ensureLimiterWindowFlushScheduled()
             limiterClearWorkItem?.cancel()
             let clearWorkItem = DispatchWorkItem { [weak self] in
-                self?.limiterGainReductionDB = 0.0
-                self?.limiterClearWorkItem = nil
+                guard let self else { return }
+                self.limiterGainReductionDB = 0.0
+                self.limiterClearWorkItem = nil
+                self.limiterEngaged = false
             }
             limiterClearWorkItem = clearWorkItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: clearWorkItem)
@@ -236,6 +264,39 @@ public final class PeakMeter: ObservableObject {
            seq_atomic_int32_load(nonFiniteOutputPeakCount) > 0 {
             reportedNonFiniteOutputPeak = true
             dlog("Discarded a non-finite post-EQ peak value", level: .warning, category: .engine)
+        }
+    }
+
+    private func ensureLimiterWindowFlushScheduled() {
+        guard limiterWindowFlushWorkItem == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.flushLimiterWindow()
+        }
+        limiterWindowFlushWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + limiterWindowSeconds, execute: work)
+    }
+
+    private func flushLimiterWindow() {
+        limiterWindowFlushWorkItem = nil
+        guard let start = limiterWindowStart else { return }
+        let elapsed = max(0, Date().timeIntervalSince(start))
+        let maxReduction = limiterWindowMaxReductionDB
+        if maxReduction >= 0.01 {
+            DiagnosticEventStore.shared.record("eq.limiter", details: [
+                "maxReductionDB": String(format: "%.1f", maxReduction),
+                "windowSeconds": String(format: "%.1f", elapsed),
+                "inputPeak": String(format: "%.3f", limiterWindowMaxInputPeak),
+                "outputPeak": String(format: "%.3f", limiterWindowMaxOutputPeak),
+                "active": limiterEngaged ? "true" : "false"
+            ], kind: .telemetry)
+        }
+        limiterWindowStart = nil
+        limiterWindowMaxReductionDB = 0
+        limiterWindowMaxInputPeak = 0
+        limiterWindowMaxOutputPeak = 0
+        if limiterEngaged {
+            limiterWindowStart = Date()
+            ensureLimiterWindowFlushScheduled()
         }
     }
 

@@ -35,10 +35,42 @@ enum DiagnosticBuild {
 
 // MARK: - Diagnostic Events
 
+nonisolated enum DiagnosticEventKind: String {
+    case debug
+    case telemetry
+    case action
+    case warning
+
+    var priority: Int {
+        switch self {
+        case .debug: 0
+        case .telemetry: 1
+        case .action: 2
+        case .warning: 3
+        }
+    }
+}
+
 struct DiagnosticEvent: Codable, Equatable {
     let timestamp: Date
     let name: String
     let details: [String: String]
+    let kind: String?
+    let repeatCount: Int?
+
+    init(
+        timestamp: Date,
+        name: String,
+        details: [String: String],
+        kind: String? = nil,
+        repeatCount: Int? = nil
+    ) {
+        self.timestamp = timestamp
+        self.name = name
+        self.details = details
+        self.kind = kind
+        self.repeatCount = repeatCount
+    }
 }
 
 nonisolated final class DiagnosticEventStore: @unchecked Sendable {
@@ -106,23 +138,52 @@ nonisolated final class DiagnosticEventStore: @unchecked Sendable {
         persistenceQueue.sync { persist() }
     }
 
-    func record(_ name: String, details: [String: String] = [:]) {
+    func record(
+        _ name: String,
+        details: [String: String] = [:],
+        kind: DiagnosticEventKind = .action,
+        coalesce: Bool = false,
+        timestamp: Date = Date()
+    ) {
         var boundedDetails: [String: String] = [:]
-        for (key, value) in details.prefix(16) {
+        for (key, value) in details.sorted(by: { $0.key < $1.key }).prefix(16) {
             boundedDetails[Self.boundedText(key, bytes: 128)] = Self.boundedText(value, bytes: 512)
         }
         let event = DiagnosticEvent(
-            timestamp: Date(),
+            timestamp: timestamp,
             name: Self.boundedText(name, bytes: 128),
-            details: boundedDetails
+            details: boundedDetails,
+            kind: kind.rawValue,
+            repeatCount: coalesce ? 1 : nil
         )
         var shouldPersist = false
         lock.lock()
-        events.append(event)
+        if coalesce, let last = events.last,
+           last.name == event.name,
+           last.details == event.details,
+           last.kind == event.kind,
+           (0...5).contains(event.timestamp.timeIntervalSince(last.timestamp)) {
+            let count = (last.repeatCount ?? 1) + 1
+            events[events.count - 1] = DiagnosticEvent(
+                timestamp: event.timestamp,
+                name: last.name,
+                details: last.details,
+                kind: last.kind,
+                repeatCount: count
+            )
+        } else {
+            events.append(event)
+        }
         eventRevision &+= 1
-        if events.count > capacity {
-            discardedEvents &+= UInt64(events.count - capacity)
-            events.removeFirst(events.count - capacity)
+        while events.count > capacity {
+            let minimumPriority = events.map { Self.priority(for: $0.kind) }.min()
+                ?? DiagnosticEventKind.action.priority
+            if let index = events.firstIndex(where: { Self.priority(for: $0.kind) == minimumPriority }) {
+                events.remove(at: index)
+            } else {
+                events.removeFirst()
+            }
+            discardedEvents &+= 1
         }
         if persistenceURL != nil, sessionStartedPersisted, !persistenceScheduled {
             persistenceScheduled = true
@@ -132,6 +193,13 @@ nonisolated final class DiagnosticEventStore: @unchecked Sendable {
         if shouldPersist {
             persistenceQueue.async { [self] in persistPendingEvents() }
         }
+    }
+
+    private static func priority(for kind: String?) -> Int {
+        guard let kind, let value = DiagnosticEventKind(rawValue: kind) else {
+            return DiagnosticEventKind.action.priority
+        }
+        return value.priority
     }
 
     func snapshot() -> [DiagnosticEvent] {
@@ -151,7 +219,7 @@ nonisolated final class DiagnosticEventStore: @unchecked Sendable {
 
         let formatter = ISO8601DateFormatter()
         let header = """
-        Retention: newest \(capacity) events per session; up to 8 persisted sessions including current, plus loaded prior sessions in this report
+        Retention: newest \(capacity) events per session; telemetry/debug evicted before actions/warnings; up to 8 persisted sessions including current, plus loaded prior sessions in this report
         Persistent diagnostics available: \(persistenceURL != nil && !persistenceFailed)
         Entry limits: 16 fields; name/key 128 UTF-8 bytes; value 512 UTF-8 bytes (truncated if longer)
         Diagnostic session started: \(formatter.string(from: sessionStarted))
@@ -171,13 +239,14 @@ nonisolated final class DiagnosticEventStore: @unchecked Sendable {
 
     private func formatEvents(_ events: [DiagnosticEvent], formatter: ISO8601DateFormatter) -> String {
         events.map { event in
+            let repeatSuffix = (event.repeatCount ?? 1) > 1 ? " (x\(event.repeatCount ?? 1))" : ""
             let details = event.details
                 .sorted { $0.key < $1.key }
                 .map { "\($0.key)=\($0.value)" }
                 .joined(separator: ", ")
             return details.isEmpty
-                ? "\(formatter.string(from: event.timestamp)) \(event.name)"
-                : "\(formatter.string(from: event.timestamp)) \(event.name): \(details)"
+                ? "\(formatter.string(from: event.timestamp)) \(event.name)\(repeatSuffix)"
+                : "\(formatter.string(from: event.timestamp)) \(event.name)\(repeatSuffix): \(details)"
         }.joined(separator: "\n")
     }
 
@@ -290,7 +359,7 @@ nonisolated final class MainThreadHealthMonitor: @unchecked Sendable {
                 guard elapsed >= 5_000_000_000 else { return }
                 DiagnosticEventStore.shared.record("app.mainThreadStall", details: [
                     "durationSeconds": String(format: "%.1f", Double(elapsed) / 1_000_000_000)
-                ])
+                ], kind: .warning)
             }
         }
     }

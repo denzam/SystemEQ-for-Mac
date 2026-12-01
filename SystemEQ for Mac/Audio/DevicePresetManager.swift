@@ -86,8 +86,19 @@ final class DevicePresetManager: ObservableObject {
     /// Запам'ятати щойно застосований пресет за пристроєм виводу.
     /// `outputUID: nil` — взяти поточний вибраний вивід.
     func recordApply(_ record: DevicePresetRecord, outputUID: String? = nil) {
-        guard let uid = outputUID ?? AudioRouter.shared.selectedOutputDevice?.uid else { return }
-        guard var map = loadMap() else { return }
+        guard let uid = outputUID ?? AudioRouter.shared.selectedOutputDevice?.uid else {
+            DiagnosticEventStore.shared.record("devicePreset.invalid", details: [
+                "reason": "missingOutputUID"
+            ])
+            return
+        }
+        guard var map = loadMap() else {
+            DiagnosticEventStore.shared.record("devicePreset.invalid", details: [
+                "reason": "recordMapUnreadable",
+                "outputUID": uid
+            ])
+            return
+        }
         map[uid] = record
         saveMap(map)
     }
@@ -106,13 +117,37 @@ final class DevicePresetManager: ObservableObject {
         outputRevision += 1
         let context = OutputContext(outputUID: uid, revision: outputRevision)
         outputContext = context
-        guard Self.defaults.bool(forKey: Self.autoSwitchKey) else { return }
-        guard let map = loadMap() else { return }
+        let autoSwitch = Self.defaults.bool(forKey: Self.autoSwitchKey)
+        guard autoSwitch else {
+            DiagnosticEventStore.shared.record("devicePreset.switch", details: [
+                "outputUID": uid,
+                "autoSwitch": "false",
+                "hasRecord": "unknown"
+            ])
+            return
+        }
+        guard let map = loadMap() else {
+            DiagnosticEventStore.shared.record("devicePreset.invalid", details: [
+                "outputUID": uid,
+                "reason": "mapUnreadable"
+            ])
+            return
+        }
         guard let record = map[uid] else {
+            DiagnosticEventStore.shared.record("devicePreset.switch", details: [
+                "outputUID": uid,
+                "autoSwitch": "true",
+                "hasRecord": "false"
+            ])
             applyFlat(to: engine, outputUID: uid)
             appliedPreset = AppliedPreset(context: context, record: nil)
             return
         }
+        DiagnosticEventStore.shared.record("devicePreset.switch", details: [
+            "outputUID": uid,
+            "autoSwitch": "true",
+            "hasRecord": "true"
+        ])
         guard let mode = EQBandMode(rawValue: record.mode),
               record.appliedGains.count == mode.bandCount,
               record.cleanGains.count == mode.bandCount,
@@ -121,6 +156,13 @@ final class DevicePresetManager: ObservableObject {
               record.preamp.isFinite,
               record.bassBoost.isFinite,
               record.directFilters.map(AutoEQSourceFilter.validDirect) ?? true else {
+            DiagnosticEventStore.shared.record("devicePreset.invalid", details: [
+                "outputUID": uid,
+                "reason": "invalidRecord",
+                "mode": record.mode,
+                "appliedGains": "\(record.appliedGains.count)",
+                "preampDB": String(format: "%.1f", record.preamp)
+            ])
             applyFlat(to: engine, outputUID: uid)
             appliedPreset = AppliedPreset(context: context, record: nil)
             return
@@ -141,6 +183,42 @@ final class DevicePresetManager: ObservableObject {
         Self.defaults.set(record.descriptorJSON, forKey: "lastAppliedPresetJSON")
         appliedPreset = AppliedPreset(context: context, record: record)
 
+        var details: [String: String] = [
+            "outputUID": uid,
+            "preset": presetName(from: record.descriptorJSON),
+            "mode": mode.rawValue,
+            "preampDB": String(format: "%.1f", record.preamp),
+            "bassBoostDB": String(format: "%.1f", record.bassBoost),
+            "activeBands": "\(record.appliedGains.filter { abs($0) >= 0.01 }.count)",
+            "maxGainDB": String(format: "%.1f", record.appliedGains.max() ?? 0),
+            "minGainDB": String(format: "%.1f", record.appliedGains.min() ?? 0),
+            "direct": record.directFilters != nil ? "true" : "false",
+            "eqEnabled": engine.isEnabled ? "true" : "false"
+        ]
+        DiagnosticEventStore.shared.record("devicePreset.applied", details: details)
+
+        // The exact fixed-band headroom needs a dense response sweep. Keep it
+        // off the main thread; the applied state is already logged above.
+        let headroomGains = record.appliedGains
+        let headroomPreamp = record.preamp
+        let headroomModeRaw = mode.rawValue
+        let headroomUID = uid
+        let headroomRate = engine.coreAudioEngine.processingSampleRate
+        Task.detached(priority: .utility) {
+            guard headroomRate.isFinite, headroomRate > 0,
+                  let headroomMode = EQBandMode(rawValue: headroomModeRaw),
+                  let limit = try? EQConverter.preampLimit(
+                      mode: headroomMode, gains: headroomGains, sampleRate: headroomRate
+                  ) else { return }
+            DiagnosticEventStore.shared.record("devicePreset.headroom", details: [
+                "outputUID": headroomUID,
+                "mode": headroomModeRaw,
+                "preampDB": String(format: "%.1f", headroomPreamp),
+                "limitDB": String(format: "%.1f", limit),
+                "unsafe": headroomPreamp > limit + 0.05 ? "true" : "false"
+            ], kind: .telemetry)
+        }
+
         dlog("Device preset applied for output \(uid)", level: .info, category: .preset)
     }
 
@@ -150,7 +228,21 @@ final class DevicePresetManager: ObservableObject {
         engine.restorePlayback(.init(mode: mode, gains: gains, preamp: 0))
         PresetPersistence.save(mode: mode, gains: gains, preamp: 0, bassBoost: 0)
         Self.defaults.removeObject(forKey: "lastAppliedPresetJSON")
+        DiagnosticEventStore.shared.record("devicePreset.flat", details: [
+            "outputUID": outputUID,
+            "mode": mode.rawValue,
+            "preampDB": "0.0",
+            "eqEnabled": engine.isEnabled ? "true" : "false"
+        ])
         dlog("Flat EQ applied for unmapped output \(outputUID)", level: .info, category: .preset)
+    }
+
+    private func presetName(from descriptorJSON: String) -> String {
+        guard let data = descriptorJSON.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let dictionary = object as? [String: Any],
+              let name = dictionary["name"] as? String else { return "unknown" }
+        return name
     }
 
     // MARK: - Storage
@@ -171,6 +263,9 @@ final class DevicePresetManager: ObservableObject {
             let data = try JSONEncoder().encode(map)
             Self.defaults.set(data, forKey: Self.mapKey)
         } catch {
+            DiagnosticEventStore.shared.record("devicePreset.saveFailed", details: [
+                "error": String(describing: error)
+            ])
             dlog("Could not save device presets: \(error)", level: .error, category: .preset)
         }
     }

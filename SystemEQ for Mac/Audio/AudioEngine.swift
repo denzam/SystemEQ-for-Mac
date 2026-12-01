@@ -183,6 +183,9 @@ public final class AudioEngine: ObservableObject {
     private let syncDebounceInterval: DispatchTimeInterval = .milliseconds(20)
     private var persistenceDebounceWorkItem: DispatchWorkItem?
     private let persistenceDebounceInterval: DispatchTimeInterval = .milliseconds(250)
+    private var autoeqBandEditDiagnostic: DispatchWorkItem?
+    private var autoeqOutputBoostDiagnostic: DispatchWorkItem?
+    private var autoeqOutputBoostStartValue: Float?
     private let defaults: UserDefaults
     let coreAudioEngine: CoreAudioEngine
     private var calibrationAdjustments: [Float]?
@@ -509,10 +512,16 @@ public final class AudioEngine: ObservableObject {
     }
 
     func setOutputBoostGain(_ gain: Float) {
+        let previous = outputBoostGain
         let sanitized = Self.sanitizedOutputBoost(gain)
         outputBoostGain = sanitized
         defaults.set(sanitized, forKey: Self.outputBoostGainKey)
         syncToCoreAudioEngineImmediate()
+        if abs(sanitized - previous) >= 0.01 {
+            let startValue = autoeqOutputBoostStartValue ?? previous
+            autoeqOutputBoostStartValue = startValue
+            scheduleAutoeqOutputBoostDiagnostic(from: startValue, to: sanitized)
+        }
     }
 
     func updateBandGain(bandId: Int, gain: Float) {
@@ -523,6 +532,7 @@ public final class AudioEngine: ObservableObject {
             bands[bandId].gain = clampedGain
             syncToCoreAudioEngine()
             schedulePlaybackStatePersistence()
+            scheduleAutoeqBandEditDiagnostic(bandId: bandId, gain: clampedGain)
         } else {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.bands.indices.contains(bandId) else { return }
@@ -530,6 +540,7 @@ public final class AudioEngine: ObservableObject {
                 self.bands[bandId].gain = clampedGain
                 self.syncToCoreAudioEngine()
                 self.schedulePlaybackStatePersistence()
+                self.scheduleAutoeqBandEditDiagnostic(bandId: bandId, gain: clampedGain)
             }
         }
     }
@@ -549,7 +560,11 @@ public final class AudioEngine: ObservableObject {
               preset.gains.count == preset.mode.bandCount,
               preset.gains.allSatisfy(\.isFinite),
               preset.preamp.isFinite,
-              preset.bassBoost.isFinite else { return false }
+              preset.bassBoost.isFinite,
+              preset.directFilters.map(AutoEQSourceFilter.validDirect) ?? true else {
+            DiagnosticEventStore.shared.record("autoeq.reset", details: ["result": "unavailable"])
+            return false
+        }
 
         let restoredGains = zip(preset.gains, preset.mode.frequencies).map { gain, frequency in
             gain + Float(BassBoostCurve.gain(
@@ -560,6 +575,10 @@ public final class AudioEngine: ObservableObject {
         restorePlayback(.init(
             mode: preset.mode, gains: restoredGains, preamp: preset.preamp, directFilters: preset.directFilters
         ))
+        var details = diagnosticStateDetails()
+        details["result"] = "applied"
+        details["bassBoostDB"] = String(format: "%.1f", preset.bassBoost)
+        DiagnosticEventStore.shared.record("autoeq.reset", details: details)
         eqLog("Preset defaults restored")
         return true
     }
@@ -591,7 +610,14 @@ public final class AudioEngine: ObservableObject {
 
     /// Auto Preamp Logic
     func applyAutoPreamp() {
-        setPreampGain(recommendedPreampGain())
+        let previous = preampGain
+        let recommended = recommendedPreampGain()
+        setPreampGain(recommended)
+        var details = diagnosticStateDetails()
+        details["reason"] = "autoPreamp"
+        details["fromPreampDB"] = String(format: "%.1f", previous)
+        details["recommendedPreampDB"] = String(format: "%.1f", recommended)
+        DiagnosticEventStore.shared.record("eq.autoPreamp", details: details)
         eqLog("Auto preamp applied: \(formatGain(preampGain))")
     }
 
@@ -693,8 +719,47 @@ public final class AudioEngine: ObservableObject {
             "boostDB": String(format: "%.1f", outputBoostGain),
             "maxGainDB": String(format: "%.1f", gains.max() ?? 0),
             "minGainDB": String(format: "%.1f", gains.min() ?? 0),
-            "preampDB": String(format: "%.1f", preampGain)
+            "preampDB": String(format: "%.1f", preampGain),
+            "outputUID": AudioRouter.shared.selectedOutputDevice?.uid ?? "none",
+            "sampleRateHz": String(format: "%.0f", coreAudioEngine.processingSampleRate),
+            "direct": directEQFilters != nil ? "true" : "false",
+            "eqEnabled": isEnabled ? "true" : "false"
         ]
+    }
+
+    private func scheduleAutoeqBandEditDiagnostic(bandId: Int, gain: Float) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.autoeqBandEditDiagnostic?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                var details = self.diagnosticStateDetails()
+                details["reason"] = "manualBand"
+                details["bandIndex"] = "\(bandId)"
+                details["bandGainDB"] = String(format: "%.1f", gain)
+                DiagnosticEventStore.shared.record("autoeq.bandEdit", details: details)
+            }
+            self.autoeqBandEditDiagnostic = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        }
+    }
+
+    private func scheduleAutoeqOutputBoostDiagnostic(from oldValue: Float, to newValue: Float) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.autoeqOutputBoostDiagnostic?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                var details = self.diagnosticStateDetails()
+                details["reason"] = "outputBoost"
+                details["fromBoostDB"] = String(format: "%.1f", oldValue)
+                details["toBoostDB"] = String(format: "%.1f", newValue)
+                DiagnosticEventStore.shared.record("autoeq.outputBoost", details: details)
+                self.autoeqOutputBoostStartValue = nil
+            }
+            self.autoeqOutputBoostDiagnostic = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        }
     }
 
     func formatFrequency(_ freq: Float) -> String {

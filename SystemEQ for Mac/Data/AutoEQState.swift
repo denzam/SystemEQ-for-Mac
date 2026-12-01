@@ -138,6 +138,8 @@ final class AutoEQState: ObservableObject {
     private var lastPlayback: Playback
     private var appliedBassBoost: Double
     private var playbackUID: String?
+    private var pendingApplyReason = "apply"
+    private var pendingBandEdit: (index: Int, gain: Double)?
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -320,7 +322,7 @@ final class AutoEQState: ObservableObject {
                 importNeedsApply = !preservePlayback && playback() != request.previousPlayback
                 isImporting = false
                 prepareTask = nil
-                if autoApply, !importNeedsApply { apply() }
+                if autoApply, !importNeedsApply { apply(reason: "import") }
             } catch is CancellationError {
                 self?.finishInvalidRequest(request)
             } catch {
@@ -370,6 +372,7 @@ final class AutoEQState: ObservableObject {
     }
 
     func close() {
+        recordAutoEQ("autoeq.close")
         isActive = false
         session = UUID()
         cancelPending()
@@ -380,7 +383,52 @@ final class AutoEQState: ObservableObject {
     func open() -> UUID {
         isActive = true
         session = UUID()
+        recordAutoEQ("autoeq.open")
         return session
+    }
+
+    // MARK: - Diagnostics
+
+    /// Persistent action log for release builds. DEBUG `dlog` lines disappear in
+    /// Release; these events survive in the bounded diagnostics history so an
+    /// audible change can be matched to an AutoEQ action.
+    private func recordAutoEQ(
+        _ name: String,
+        gains: [Float]? = nil,
+        preamp: Float? = nil,
+        mode: EQBandMode? = nil,
+        bassBoostDB: Double? = nil,
+        extra: [String: String] = [:]
+    ) {
+        let currentGains = gains ?? engine.gains()
+        let currentPreamp = preamp ?? engine.preamp()
+        let currentMode = mode ?? engine.mode()
+        let activeBands = currentGains.filter { abs($0) >= 0.01 }.count
+        let maximum = currentGains.max() ?? 0
+        let minimum = currentGains.min() ?? 0
+        var details: [String: String] = [
+            "mode": currentMode.rawValue,
+            "preampDB": String(format: "%.1f", currentPreamp),
+            "bassBoostDB": String(format: "%.1f", bassBoostDB ?? bassBoost),
+            "activeBands": "\(activeBands)",
+            "maxGainDB": String(format: "%.1f", maximum),
+            "minGainDB": String(format: "%.1f", minimum),
+            "engineEnabled": engine.enabled() ? "true" : "false",
+            "outputUID": outputUID() ?? "none",
+            "preset": presetLabel(appliedIdentity)
+        ]
+        // The store keeps at most 16 fields; callers stay within that budget.
+        for (key, value) in extra where details.count < 16 {
+            details[key] = value
+        }
+        DiagnosticEventStore.shared.record(name, details: details)
+    }
+
+    private func presetLabel(_ identity: Identity?) -> String {
+        guard let identity else { return "none" }
+        let name = identity.name ?? "unnamed"
+        let source = identity.source ?? "unknown"
+        return "\(name) [\(source)]"
     }
 
     var sessionToken: UUID {
@@ -496,6 +544,8 @@ final class AutoEQState: ObservableObject {
 
     func selectBandMode(_ mode: BandMode) {
         guard isActive, bandMode != mode else { return }
+        let previousMode = bandMode
+        let preampBefore = engine.preamp()
         if isImporting { cancelPending() }
         debounceTask?.cancel()
         let needsReview = importNeedsApply
@@ -505,6 +555,8 @@ final class AutoEQState: ObservableObject {
             // No pending AutoEQ import: a manual 10/31 switch is a real mode change.
             engine.setMode(mode.audioEngineMode)
         }
+        var applied = false
+        var recomputedPreamp = false
         if let preparedImport {
             let result = preparedImport.result(for: mode.audioEngineMode)
             mapped = fittedMapping()
@@ -513,18 +565,38 @@ final class AutoEQState: ObservableObject {
             guard let safe = preparedPreamp(result, bassBoost: bassBoost) else {
                 importNeedsApply = true
                 report(AutoEQImportError.insufficientHeadroom)
+                recordAutoEQ("autoeq.mode", extra: [
+                    "from": previousMode.audioEngineMode.rawValue,
+                    "to": mode.audioEngineMode.rawValue,
+                    "preparedImport": "true",
+                    "applied": "false",
+                    "recomputedPreamp": "false",
+                    "preampBeforeDB": String(format: "%.1f", preampBefore),
+                    "importNeedsApply": "true"
+                ])
                 return
             }
             preampDB = safe
+            recomputedPreamp = true
             importNeedsApply = needsReview || !engine.enabled()
-            if !importNeedsApply { apply() }
+            if !importNeedsApply { applied = apply(reason: "bandMode") }
         }
+        recordAutoEQ("autoeq.mode", extra: [
+            "from": previousMode.audioEngineMode.rawValue,
+            "to": mode.audioEngineMode.rawValue,
+            "preparedImport": preparedImport != nil ? "true" : "false",
+            "applied": applied ? "true" : "false",
+            "recomputedPreamp": recomputedPreamp ? "true" : "false",
+            "preampBeforeDB": String(format: "%.1f", preampBefore),
+            "importNeedsApply": importNeedsApply ? "true" : "false"
+        ])
     }
 
     func setBassBoost(_ value: Double) {
         guard isActive, value.isFinite, value != bassBoost else { return }
         if isImporting { cancelPending() }
         bassBoost = min(6, max(0, value))
+        pendingApplyReason = "bassBoost"
         scheduleApply(delay: 50_000_000)
     }
 
@@ -533,12 +605,16 @@ final class AutoEQState: ObservableObject {
         if isImporting { cancelPending() }
         importCurveEdited = true
         mapped[index].gain = gain
+        pendingApplyReason = "bandEdit"
+        pendingBandEdit = (index, gain)
         scheduleApply()
     }
 
     func scheduleApply(delay: UInt64 = 30_000_000) {
         guard isActive, !importNeedsApply, !isImporting else { return }
         debounceTask?.cancel()
+        let reason = pendingApplyReason
+        pendingApplyReason = "apply"
         let request = Request(
             generation: generation,
             session: session,
@@ -550,7 +626,7 @@ final class AutoEQState: ObservableObject {
         debounceTask = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: delay) } catch { return }
             guard let self, isCurrent(request), !Task.isCancelled else { return }
-            apply()
+            apply(reason: reason)
         }
     }
 
@@ -570,17 +646,33 @@ final class AutoEQState: ObservableObject {
     func applyDirect() -> Bool {
         guard canApplyDirect, let (input, identity) = directPreview, let filters = input.directFilters,
               let data = try? JSONEncoder().encode(identity), let descriptor = String(data: data, encoding: .utf8)
-        else { return false }
+        else {
+            recordAutoEQ("autoeq.applyFailed", extra: [
+                "reason": "directUnavailable",
+                "path": "direct"
+            ])
+            return false
+        }
         debounceTask?.cancel()
+        let requested = Float(input.preamp ?? 0)
         let rate = sampleRate()
         guard rate.isFinite, rate > 0, filters.allSatisfy({ $0.frequency < rate / 2 }) else {
+            recordAutoEQ("autoeq.applyFailed", extra: [
+                "reason": "invalidSampleRate",
+                "path": "direct",
+                "requestedPreampDB": String(format: "%.1f", requested)
+            ])
             report(AutoEQImportError.invalidSampleRate)
             return false
         }
-        let requested = Float(input.preamp ?? 0)
         guard requested.isFinite, requested >= AppConstants.EQ.minimumAutomaticPreampDB,
               engine.applyDirect(filters, min(0, requested))
         else {
+            recordAutoEQ("autoeq.applyFailed", extra: [
+                "reason": "directApplyFailed",
+                "path": "direct",
+                "requestedPreampDB": String(format: "%.1f", requested)
+            ])
             report(AutoEQImportError.directUnavailable)
             return false
         }
@@ -617,6 +709,15 @@ final class AutoEQState: ObservableObject {
         persistDirect(mode, gains, preamp, filters)
         lastPlayback = playback()
         if !engine.enabled() { engine.enable() }
+        let limit = CoreAudioEngine.shared.appliedDirectPreampLimit
+        recordAutoEQ("autoeq.apply", gains: gains, preamp: preamp, mode: mode, bassBoostDB: 0, extra: [
+            "reason": "applyDirect",
+            "path": "direct",
+            "requestedPreampDB": String(format: "%.1f", requested),
+            "limitDB": limit.map { String(format: "%.1f", $0) } ?? "none",
+            "clamped": abs(requested - preamp) > 0.05 ? "true" : "false",
+            "filterCount": "\(filters.count)"
+        ])
         return true
     }
 
@@ -627,31 +728,71 @@ final class AutoEQState: ObservableObject {
     }
 
     @discardableResult
-    func apply() -> Bool {
-        guard isActive, !isImporting, !mapped.isEmpty else { return false }
+    func apply(reason: String = "apply") -> Bool {
+        guard isActive, !isImporting, !mapped.isEmpty else {
+            recordAutoEQ("autoeq.applyFailed", extra: [
+                "reason": mapped.isEmpty ? "emptyMapping" : "inactive",
+                "path": "fixed"
+            ])
+            return false
+        }
         guard hasCurrentOutputContext else {
+            recordAutoEQ("autoeq.applyFailed", extra: [
+                "reason": "outputChanged",
+                "path": "fixed"
+            ])
             cancelPending()
             return false
         }
         if !importCurveEdited, let preparedImport,
            abs(preparedImport.ten.sampleRate - sampleRate()) >= 1 {
-            guard let previewIdentity else { return false }
+            guard let previewIdentity else {
+                recordAutoEQ("autoeq.applyFailed", extra: [
+                    "reason": "missingIdentity",
+                    "path": "fixed"
+                ])
+                return false
+            }
+            recordAutoEQ("autoeq.applyFailed", extra: [
+                "reason": "sampleRateChanged",
+                "path": "fixed"
+            ])
             startImport(preparedImport.input, identity: previewIdentity, autoApply: true, preservePlayback: false)
             return false
         }
         let mode = bandMode.audioEngineMode
         let clean = mapped.map { Float($0.gain) }
         let values = fixedDraftGains
-        guard values.count == mode.bandCount, clean.allSatisfy(\.isFinite), bassBoost.isFinite,
-              let limit = engine.headroom(mode, values) else {
+        guard values.count == mode.bandCount, clean.allSatisfy(\.isFinite), bassBoost.isFinite else {
+            recordAutoEQ("autoeq.applyFailed", gains: values, extra: [
+                "reason": "invalidCurve",
+                "path": "fixed"
+            ])
             report(AutoEQImportError.insufficientHeadroom)
             return false
         }
-        let attenuation = min(Float(preampDB ?? 0), limit)
+        guard let limit = engine.headroom(mode, values) else {
+            recordAutoEQ("autoeq.applyFailed", gains: values, extra: [
+                "reason": "headroomUnavailable",
+                "path": "fixed"
+            ])
+            report(AutoEQImportError.insufficientHeadroom)
+            return false
+        }
+        let requestedPreamp = Float(preampDB ?? 0)
+        let attenuation = min(requestedPreamp, limit)
         guard attenuation.isFinite, attenuation >= AppConstants.EQ.minimumAutomaticPreampDB else {
+            recordAutoEQ("autoeq.applyFailed", gains: values, extra: [
+                "reason": "preampOutOfRange",
+                "path": "fixed",
+                "requestedPreampDB": String(format: "%.1f", requestedPreamp),
+                "limitDB": String(format: "%.1f", limit)
+            ])
             report(AutoEQImportError.insufficientHeadroom)
             return false
         }
+        let bandEdit = pendingBandEdit
+        pendingBandEdit = nil
         let identity = previewIdentity
         let descriptorJSON = identity.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(
             data: $0,
@@ -682,6 +823,25 @@ final class AutoEQState: ObservableObject {
         persist(mode, clean, attenuation, Float(bassBoost))
         lastPlayback = playback()
         if !engine.enabled() { engine.enable() }
+        var extras: [String: String] = [
+            "reason": reason,
+            "path": "fixed",
+            "requestedPreampDB": String(format: "%.1f", requestedPreamp),
+            "limitDB": String(format: "%.1f", limit),
+            "clamped": abs(requestedPreamp - attenuation) > 0.05 ? "true" : "false"
+        ]
+        if let bandEdit, reason == "bandEdit" {
+            extras["bandIndex"] = "\(bandEdit.index)"
+            extras["bandGainDB"] = String(format: "%.1f", bandEdit.gain)
+        }
+        recordAutoEQ(
+            "autoeq.apply",
+            gains: values,
+            preamp: attenuation,
+            mode: mode,
+            bassBoostDB: bassBoost,
+            extra: extras
+        )
         return true
     }
 }

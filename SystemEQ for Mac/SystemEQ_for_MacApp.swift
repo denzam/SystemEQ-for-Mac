@@ -27,6 +27,28 @@ nonisolated enum TestHostRuntime {
 enum AppStartup {
     private static var hasRun = false
 
+    private static func recordStartupRestore(
+        _ startupMode: EQStartupMode,
+        saved: PresetPersistence.PlaybackState?,
+        result: String
+    ) {
+        var details: [String: String] = [
+            "startupMode": startupMode.rawValue,
+            "result": result,
+            "eqWasEnabled": UserDefaults.standard.bool(forKey: "eqWasEnabled") ? "true" : "false",
+            "outputUID": AudioRouter.shared.selectedOutputDevice?.uid ?? "none"
+        ]
+        if let saved {
+            details["mode"] = saved.mode.rawValue
+            details["preampDB"] = String(format: "%.1f", saved.preamp)
+            details["maxGainDB"] = String(format: "%.1f", saved.gains.max() ?? 0)
+            details["minGainDB"] = String(format: "%.1f", saved.gains.min() ?? 0)
+            details["activeBands"] = "\(saved.gains.filter { abs($0) >= 0.01 }.count)"
+            details["direct"] = saved.directFilters != nil ? "true" : "false"
+        }
+        DiagnosticEventStore.shared.record("preset.restore.startup", details: details)
+    }
+
     static func run() async {
         guard !hasRun, !TestHostRuntime.isActive else { return }
         hasRun = true
@@ -106,10 +128,13 @@ enum AppStartup {
             if saved != nil || restoredCalibration {
                 // Restore EQ enabled state
                 let wasEnabled = defaults.bool(forKey: "eqWasEnabled")
+                var result = "disabled"
                 if wasEnabled {
                     if engine.setEnabled(true, persistState: false) {
+                        result = "enabled"
                         dlog("Restored last state: preset + EQ enabled", category: .preset)
                     } else {
+                        result = "enableFailed"
                         dlog("Preset restored, but EQ routing could not start", level: .warning, category: .preset)
                     }
                 } else if calibration.activeProfile == nil || restoredCalibration {
@@ -120,6 +145,9 @@ enum AppStartup {
                         category: .preset
                     )
                 }
+                recordStartupRestore(startupMode, saved: saved, result: result)
+            } else {
+                recordStartupRestore(startupMode, saved: nil, result: "noSavedState")
             }
         } else if startupMode == .restorePresetOnly {
             // Load preset but keep EQ disabled
@@ -136,11 +164,15 @@ enum AppStartup {
                     "Restored preset to UI but EQ is disabled (no filters, user must enable manually)",
                     category: .preset
                 )
+                recordStartupRestore(startupMode, saved: saved, result: "disabled")
+            } else {
+                recordStartupRestore(startupMode, saved: nil, result: "noSavedState")
             }
         } else if startupMode == .startClean {
             // Start with flat EQ and disabled
             engine.setEnabled(false, persistState: false)
             dlog("Started clean - no preset loaded, EQ disabled", category: .preset)
+            recordStartupRestore(startupMode, saved: nil, result: "startClean")
         }
     }
 }

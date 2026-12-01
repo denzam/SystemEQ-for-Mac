@@ -90,4 +90,38 @@ final class FeedbackReportTests: XCTestCase {
         XCTAssertFalse(message.contains("\u{1B}"))
         XCTAssertEqual(message.filter { $0 == "я" }.count, FeedbackReport.descriptionLimit)
     }
+
+    func testNewDiagnosticEventsAppearInFeedbackWithoutPrivateDetails() {
+        let secret = "My Secret Headphones [autoeq]"
+        let text = report(events: [
+            DiagnosticEvent(timestamp: Date(), name: "autoeq.apply", details: [
+                "preset": secret, "outputUID": "private-uid", "preampDB": "-4.5",
+            ]),
+            DiagnosticEvent(timestamp: Date(), name: "devicePreset.applied", details: ["preset": secret]),
+            DiagnosticEvent(timestamp: Date(), name: "calibration.activated", details: ["bands": "10"]),
+            DiagnosticEvent(timestamp: Date(), name: "eq.limiter", details: ["maxReductionDB": "-1.2"]),
+            DiagnosticEvent(timestamp: Date(), name: "preset.restore.startup", details: ["result": "restored"]),
+            DiagnosticEvent(timestamp: Date(), name: "app.mainThreadStall", details: ["durationSeconds": "5.2"]),
+            DiagnosticEvent(
+                timestamp: Date(),
+                name: "engine.restoreRate.deferred",
+                details: ["reason": "deviceUnavailable"],
+                kind: DiagnosticEventKind.action.rawValue,
+                repeatCount: 3
+            ),
+            DiagnosticEvent(timestamp: Date(), name: "engine.nativeRTMetrics", details: ["status": "valid"]),
+        ]).text
+
+        for name in [
+            "autoeq.apply", "devicePreset.applied", "calibration.activated",
+            "eq.limiter", "preset.restore.startup", "app.mainThreadStall",
+            "engine.restoreRate.deferred (x3)",
+        ] {
+            XCTAssertTrue(text.contains(name), name)
+        }
+        XCTAssertFalse(text.contains("engine.nativeRTMetrics"))
+        XCTAssertFalse(text.contains(secret))
+        XCTAssertFalse(text.contains("private-uid"))
+        XCTAssertFalse(text.contains("preampDB"))
+    }
 }

@@ -30,6 +30,15 @@ nonisolated struct FeedbackReport {
         "engine.testTone.started", "engine.testTone.stopped", "visualizer.start.request",
         "visualizer.start.failed", "visualizer.helper.launched", "visualizer.helper.terminated",
         "visualizer.stop", "visualizer.ipc.failed", "visualizer.ipc.connected", "visualizer.ipc.disconnected",
+        "app.mainThreadStall", "preset.restore.startup",
+        "autoeq.open", "autoeq.close", "autoeq.mode", "autoeq.apply", "autoeq.applyFailed",
+        "autoeq.reset", "autoeq.bandEdit", "autoeq.outputBoost", "autoeq.importFailed",
+        "eq.autoPreamp", "eq.limiter",
+        "devicePreset.switch", "devicePreset.applied", "devicePreset.headroom",
+        "devicePreset.flat", "devicePreset.invalid", "devicePreset.saveFailed",
+        "calibration.activated", "calibration.deactivated", "calibration.activateFailed", "calibration.updated",
+        "engine.restoreRate.deferred", "engine.nativeRTMetrics.invalidated", "engine.setup.buffers",
+        "routing.nativeVolume.keyboard", "routing.sleep.failed",
     ]
 
     private static let statusKeys: [String: [String]] = [
@@ -48,7 +57,8 @@ nonisolated struct FeedbackReport {
                 guard let raw = event.details[key], raw.utf8.count <= 12, let status = Int32(raw) else { return nil }
                 return "\(key)=\(status)"
             }
-            return ([event.name] + fields).joined(separator: " ")
+            let repeatSuffix = (event.repeatCount ?? 1) > 1 ? "(x\(event.repeatCount ?? 1))" : nil
+            return ([event.name] + (repeatSuffix.map { [$0] } ?? []) + fields).joined(separator: " ")
         }.joined(separator: "\n")
         return """
         SystemEQ feedback diagnostics

@@ -1276,7 +1276,8 @@ public final class CoreAudioEngine: ObservableObject {
         for reason in result.failures.values {
             DiagnosticEventStore.shared.record(
                 reason == .deviceUnavailable ? "engine.restoreRate.deferred" : "engine.restoreRate.failed",
-                details: ["reason": String(describing: reason)]
+                details: ["reason": String(describing: reason)],
+                coalesce: reason == .deviceUnavailable
             )
         }
         persistOriginalDeviceSampleRates()
@@ -3061,7 +3062,7 @@ public final class CoreAudioEngine: ObservableObject {
                 "anomalies": "{\"budgetOverruns\":0,\"cadenceGaps\":0,\"maxCadenceNanos\":0}",
                 "frameBounds": "{\"min\":0,\"max\":0}",
                 "histogram": "{\"under250us\":0,\"250To500us\":0,\"500To1000us\":0,\"1000To2000us\":0,\"over2000us\":0}"
-            ])
+            ], kind: .telemetry)
             return
         }
         store.record("engine.nativeRTMetrics", details: [
@@ -3078,7 +3079,7 @@ public final class CoreAudioEngine: ObservableObject {
             "anomalies": "{\"budgetOverruns\":\(snap.budgetOverrunCount),\"cadenceGaps\":\(snap.cadenceGapCount),\"maxCadenceNanos\":\(snap.maxCadenceNanosSinceEpoch)}",
             "frameBounds": "{\"min\":\(snap.minObservedFrames),\"max\":\(snap.maxObservedFrames)}",
             "histogram": "{\"under250us\":\(snap.bucketUnder250us),\"250To500us\":\(snap.bucket250To500us),\"500To1000us\":\(snap.bucket500To1000us),\"1000To2000us\":\(snap.bucket1000To2000us),\"over2000us\":\(snap.bucketOver2000us)}"
-        ])
+        ], kind: .telemetry)
     }
 
     private func startNativeRTMetricsTimer() {

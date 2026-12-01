@@ -3096,6 +3096,120 @@ final class AudioEngineBandModeTests: XCTestCase {
         XCTAssertTrue(store.reportText().contains("discarded older events: 1"))
     }
 
+    func testDiagnosticEventStoreEvictsTelemetryBeforeActions() {
+        let store = DiagnosticEventStore(capacity: 3)
+        store.record("action.one", kind: .action)
+        store.record("telemetry.one", kind: .telemetry)
+        store.record("telemetry.two", kind: .telemetry)
+        store.record("action.two", kind: .action)
+
+        XCTAssertEqual(store.snapshot().map(\.name), ["action.one", "telemetry.two", "action.two"])
+    }
+
+    func testDiagnosticEventStoreKeepsActionsDuringTelemetryFlood() {
+        let store = DiagnosticEventStore(capacity: 5)
+        store.record("action.seed", kind: .action)
+        for index in 0..<100 {
+            store.record("telemetry.\(index)", kind: .telemetry)
+        }
+
+        let events = store.snapshot()
+        XCTAssertLessThanOrEqual(events.count, 5)
+        XCTAssertEqual(events.first?.name, "action.seed")
+    }
+
+    func testDiagnosticEventStoreCoalescesMarkedRepeats() {
+        let store = DiagnosticEventStore()
+        store.record("engine.restoreRate.deferred", details: ["reason": "deviceUnavailable"], coalesce: true)
+        store.record("engine.restoreRate.deferred", details: ["reason": "deviceUnavailable"], coalesce: true)
+
+        let events = store.snapshot()
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.repeatCount, 2)
+        XCTAssertTrue(store.reportText().contains("engine.restoreRate.deferred (x2)"))
+    }
+
+    func testDiagnosticEventStoreDoesNotCoalesceByDefault() {
+        let store = DiagnosticEventStore()
+        store.record("action.repeat")
+        store.record("action.repeat")
+
+        XCTAssertEqual(store.snapshot().count, 2)
+    }
+
+    func testDiagnosticEventStorePreservesWarningsOverActions() {
+        let store = DiagnosticEventStore(capacity: 3)
+        store.record("app.mainThreadStall", kind: .warning)
+        store.record("action.one", kind: .action)
+        store.record("action.two", kind: .action)
+        store.record("action.three", kind: .action)
+
+        XCTAssertEqual(store.snapshot().map(\.name), ["app.mainThreadStall", "action.two", "action.three"])
+    }
+
+    func testDiagnosticEventStoreCoalescingRespectsFiveSecondWindow() {
+        let store = DiagnosticEventStore()
+        let base = Date(timeIntervalSince1970: 1_000_000)
+        store.record(
+            "engine.restoreRate.deferred",
+            details: ["reason": "deviceUnavailable"],
+            coalesce: true,
+            timestamp: base
+        )
+        store.record(
+            "engine.restoreRate.deferred",
+            details: ["reason": "deviceUnavailable"],
+            coalesce: true,
+            timestamp: base.addingTimeInterval(5.0)
+        )
+        store.record(
+            "engine.restoreRate.deferred",
+            details: ["reason": "deviceUnavailable"],
+            coalesce: true,
+            timestamp: base.addingTimeInterval(10.01)
+        )
+
+        let events = store.snapshot()
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events.first?.repeatCount, 2)
+        XCTAssertEqual(events.last?.repeatCount, 1)
+    }
+
+    func testDiagnosticEventStoreDecodesLegacySessionsWithoutKindOrRepeatCount() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("diagnostics-session.json")
+        let legacyJSON = """
+        {"sessions":[{"started":0,"cleanExit":true,"events":[{"timestamp":0,"name":"eq.enabled","details":{"mode":"31-band"}}],"discardedEvents":0}]}
+        """
+        try Data(legacyJSON.utf8).write(to: url)
+
+        let store = DiagnosticEventStore(persistenceURL: url)
+        store.startSession()
+        let report = store.reportText()
+
+        XCTAssertTrue(report.contains("eq.enabled: mode=31-band"))
+        XCTAssertFalse(report.contains("(x1)"))
+    }
+
+    func testDiagnosticEventStoreTruncatesExtraFieldsDeterministically() {
+        let store = DiagnosticEventStore(capacity: 1)
+        let details = Dictionary(uniqueKeysWithValues: (0..<26).map { index in
+            let letter = UnicodeScalar(UInt8(97 + index))
+            return ("\(letter)_key", "\(index)")
+        })
+        store.record("action.manyFields", details: details)
+
+        let keys = store.snapshot().first?.details.keys.sorted() ?? []
+        XCTAssertEqual(keys.count, 16)
+        XCTAssertEqual(keys.first, "a_key")
+        XCTAssertEqual(keys.last, "p_key")
+    }
+
     func testDiagnosticHistoryRemainsBoundedWithLargeUnicodeEntries() {
         let store = DiagnosticEventStore(capacity: 1000)
         let text = String(repeating: "🎵\n", count: 1000)
