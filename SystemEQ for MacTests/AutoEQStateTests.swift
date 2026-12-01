@@ -14,7 +14,6 @@ final class AutoEQStateTests: XCTestCase {
         var rate = 48000.0
         var applyCount = 0
         var modeChangeCount = 0
-        var previewModeCount = 0
         var preampChangeCount = 0
         var enableCount = 0
         var records: [(DevicePresetRecord, String?)] = []
@@ -26,7 +25,6 @@ final class AutoEQStateTests: XCTestCase {
             AutoEQState.Engine(
                 mode: { self.mode },
                 setMode: { self.mode = $0; self.modeChangeCount += 1 },
-                previewMode: { self.mode = $0; self.previewModeCount += 1 },
                 gains: { self.gains },
                 preamp: { self.preamp },
                 setPreamp: { self.preamp = $0; self.preampChangeCount += 1 },
@@ -710,7 +708,7 @@ final class AutoEQStateTests: XCTestCase {
         XCTAssertEqual(state.activePresetName, "first")
     }
 
-    func testDisabledModeChangeUpdatesEngineModeWithoutApplyingOrEnabling() async throws {
+    func testDisabledModeChangePreviewsWithoutMutatingEngineUntilApply() async throws {
         let harness = Harness()
         let state = owner(harness)
         try await importPreset(state)
@@ -718,8 +716,7 @@ final class AutoEQStateTests: XCTestCase {
         let before = harness.applyCount
         let modeChangesBefore = harness.modeChangeCount
         state.selectBandMode(.thirtyOne)
-        XCTAssertEqual(harness.mode, .thirtyOneBand)
-        XCTAssertEqual(harness.previewModeCount, 1)
+        XCTAssertEqual(harness.mode, .tenBand)
         XCTAssertEqual(harness.modeChangeCount, modeChangesBefore)
         XCTAssertEqual(state.bandMode, .thirtyOne)
         XCTAssertEqual(state.mapped.count, 31)
@@ -730,6 +727,8 @@ final class AutoEQStateTests: XCTestCase {
         state.synchronizePlayback()
         XCTAssertEqual(state.mapped.map(\.gain), Array(repeating: 1, count: 31))
         XCTAssertTrue(state.apply())
+        XCTAssertEqual(harness.mode, .thirtyOneBand)
+        XCTAssertEqual(harness.modeChangeCount, modeChangesBefore + 1)
         XCTAssertEqual(harness.gains, Array(repeating: 1, count: 31))
         XCTAssertTrue(harness.enabled)
     }
@@ -764,8 +763,7 @@ final class AutoEQStateTests: XCTestCase {
         let before = harness.applyCount
         let modeChangesBefore = harness.modeChangeCount
         state.selectBandMode(.thirtyOne)
-        XCTAssertEqual(harness.mode, .thirtyOneBand)
-        XCTAssertEqual(harness.previewModeCount, 1)
+        XCTAssertEqual(harness.mode, .tenBand)
         XCTAssertEqual(harness.modeChangeCount, modeChangesBefore)
         XCTAssertEqual(state.bandMode, .thirtyOne)
         XCTAssertEqual(state.mapped.count, 31)
@@ -773,6 +771,36 @@ final class AutoEQStateTests: XCTestCase {
         XCTAssertEqual(state.importError, .insufficientHeadroom)
         XCTAssertEqual(harness.applyCount, before)
         XCTAssertEqual(state.activePresetName, "first")
+    }
+
+    func testManualModeChangeWithoutPreparedImportUsesEngineMode() {
+        let harness = Harness()
+        let state = owner(harness)
+
+        XCTAssertNil(state.preparedImport)
+        state.selectBandMode(.thirtyOne)
+
+        XCTAssertEqual(harness.mode, .thirtyOneBand)
+        XCTAssertEqual(harness.modeChangeCount, 1)
+        XCTAssertEqual(state.bandMode, .thirtyOne)
+    }
+
+    func testClosingBlockedModePreviewDiscardsIt() async throws {
+        let harness = Harness()
+        let state = owner(harness)
+        try await importPreset(state)
+        harness.enabled = false
+        let savedBefore = harness.saved.count
+
+        state.selectBandMode(.thirtyOne)
+        XCTAssertEqual(state.bandMode, .thirtyOne)
+        XCTAssertEqual(harness.mode, .tenBand)
+
+        state.close()
+
+        XCTAssertEqual(state.bandMode, .ten)
+        XCTAssertEqual(harness.mode, .tenBand)
+        XCTAssertEqual(harness.saved.count, savedBefore)
     }
 
     func testFailedApplyKeepsAppliedIdentityAndPersistenceWhilePreviewIsSeparate() async throws {

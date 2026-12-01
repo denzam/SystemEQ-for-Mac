@@ -1972,7 +1972,8 @@ public final class CoreAudioEngine: ObservableObject {
         _ filters: [AutoEQSourceFilter], preamp: Float, outputBoost: Float,
         calibrationBands: [ParametricBand], calibrationPreamp: Float, retainingRequest: Bool = false
     ) -> Float? {
-        guard preamp.isFinite, AutoEQSourceFilter.validDirect(filters) else { return nil }
+        guard preamp.isFinite, preamp >= AppConstants.EQ.minimumAutomaticPreampDB,
+              AutoEQSourceFilter.validDirect(filters) else { return nil }
         let configuration = DirectEQConfiguration(
             filters: filters, calibrationBands: calibrationBands, preamp: Self.sanitizedPreampDB(preamp),
             outputBoost: Self.sanitizedOutputBoost(outputBoost),

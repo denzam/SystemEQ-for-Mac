@@ -1251,28 +1251,6 @@ final class AudioEngineBandModeTests: XCTestCase {
         XCTAssertEqual(engine.bands.map(\.gain), Array(repeating: Float(0), count: 10))
     }
 
-    func testPreviewBandModeResizesBandsWithoutApplyingStaleGains() throws {
-        let engine = try XCTUnwrap(isolatedEngine)
-        engine.previewBandMode(.tenBand)
-        let applied = [Float](repeating: 2, count: 10)
-        engine.applyEQValues(applied)
-        let appliedCoreGain = coreAudioEngine.getBandGain(index: 0)
-
-        engine.previewBandMode(.thirtyOneBand)
-
-        XCTAssertEqual(engine.bandMode, .thirtyOneBand)
-        XCTAssertEqual(engine.bands.count, 31)
-        XCTAssertEqual(engine.bands[0].gain, 2, accuracy: 0.001)
-        XCTAssertEqual(coreAudioEngine.getBandGain(index: 0), appliedCoreGain)
-
-        engine.previewBandMode(.tenBand)
-
-        XCTAssertEqual(engine.bandMode, .tenBand)
-        XCTAssertEqual(engine.bands.count, 10)
-        XCTAssertEqual(engine.bands[0].gain, 2, accuracy: 0.001)
-        XCTAssertEqual(coreAudioEngine.getBandGain(index: 0), appliedCoreGain)
-    }
-
     func testSetPreampGainRebuildsTheActiveFilter() throws {
         let suiteName = "AudioEngineBandModeTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -4151,6 +4129,11 @@ final class CalibrationProfileTests: XCTestCase {
                 count: 3
             )
             XCTAssertFalse(engine.applyDirectEQ(tooDeep, preamp: 0))
+            XCTAssertTrue(core.vdspFilter === activeFilter)
+            XCTAssertEqual(engine.directEQFilters, valid)
+            XCTAssertEqual(PresetPersistence.loadPlaybackState(in: defaults), saved)
+
+            XCTAssertFalse(engine.applyDirectEQ(valid, preamp: -61))
             XCTAssertTrue(core.vdspFilter === activeFilter)
             XCTAssertEqual(engine.directEQFilters, valid)
             XCTAssertEqual(PresetPersistence.loadPlaybackState(in: defaults), saved)

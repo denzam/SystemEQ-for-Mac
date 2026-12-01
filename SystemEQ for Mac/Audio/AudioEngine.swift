@@ -273,21 +273,6 @@ public final class AudioEngine: ObservableObject {
         setupEQBands()
     }
 
-    /// Updates the visible band mode and rebuilds the band array for a preview,
-    /// without applying filters or persisting playback. AutoEQ uses this when a
-    /// 10↔31 switch is still awaiting an explicit Apply; the normal `bandMode`
-    /// didSet would otherwise apply and persist stale interpolated gains later.
-    func previewBandMode(_ mode: EQBandMode) {
-        guard bandMode != mode else {
-            syncBandsToMode()
-            return
-        }
-        restoringPlayback = true
-        bandMode = mode
-        restoringPlayback = false
-        syncBandsToMode()
-    }
-
     private static func interpolatedGain(at freq: Float, from previous: [EQBand]) -> Float {
         guard !previous.isEmpty else { return 0.0 }
         if let exact = previous.first(where: { abs($0.frequency - freq) < 0.5 }) {

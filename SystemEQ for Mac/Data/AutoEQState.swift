@@ -31,8 +31,6 @@ final class AutoEQState: ObservableObject {
     struct Engine {
         let mode: () -> EQBandMode
         let setMode: (EQBandMode) -> Void
-        /// Preview-only mode change: updates the visible mode without applying or persisting.
-        var previewMode: ((EQBandMode) -> Void)?
         let gains: () -> [Float]
         let preamp: () -> Float
         let setPreamp: (Float) -> Void
@@ -66,7 +64,6 @@ final class AutoEQState: ObservableObject {
             engine: Engine(
                 mode: { engine.bandMode },
                 setMode: { engine.bandMode = $0 },
-                previewMode: { engine.previewBandMode($0) },
                 gains: { engine.getCurrentEQValues() },
                 preamp: { engine.preampGain },
                 setPreamp: { engine.setPreampGain($0) },
@@ -504,9 +501,8 @@ final class AutoEQState: ObservableObject {
         let needsReview = importNeedsApply
         fixedApplySelected = true
         bandMode = mode
-        if let previewMode = engine.previewMode {
-            previewMode(mode.audioEngineMode)
-        } else {
+        if preparedImport == nil {
+            // No pending AutoEQ import: a manual 10/31 switch is a real mode change.
             engine.setMode(mode.audioEngineMode)
         }
         if let preparedImport {
