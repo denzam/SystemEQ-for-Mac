@@ -23,4 +23,13 @@ final class FeatureRegistryTests: XCTestCase {
         XCTAssertTrue(registry.isEnabled(.settings))
         XCTAssertTrue(registry.isEnabled(.visualizer))
     }
+
+    func testMissingFeatureEntriesAreDisabled() {
+        let registry = FeatureRegistry(features: [
+            Feature(id: .calibration, title: "Calibration", enabled: true, order: 1),
+        ])
+
+        XCTAssertFalse(registry.isEnabled(.personalized))
+        XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+    }
 }

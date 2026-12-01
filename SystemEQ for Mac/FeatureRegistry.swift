@@ -50,6 +50,16 @@ final class FeatureRegistry: ObservableObject {
     /// experimental features. Sensitive features are disabled in the default set too.
     static let shared = FeatureRegistry()
 
+    init(features: [Feature]) {
+        self.features = features
+    }
+
+    init() {
+        if let loaded = Self.loadFromBundle() {
+            self.features = loaded
+        }
+    }
+
     func isEnabled(_ id: FeatureID) -> Bool {
         features.first(where: { $0.id == id })?.enabled ?? false
     }
@@ -57,12 +67,6 @@ final class FeatureRegistry: ObservableObject {
     private struct FeaturesFile: Decodable {
         struct Item: Decodable { let id: String; let title: String; let enabled: Bool; let order: Int }
         let features: [Item]
-    }
-
-    init() {
-        if let loaded = Self.loadFromBundle() {
-            self.features = loaded
-        }
     }
 
     private static func loadFromBundle() -> [Feature]? {
