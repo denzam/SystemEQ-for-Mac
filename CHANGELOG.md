@@ -6,10 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- System, Light, Dark and Vice Neon themes, with refreshed glass cards and centered feature windows.
+- Room tuning, hearing compensation, saved profiles and A/B comparison are now together in the Calibration window.
+
+### Changed
+- Make the AutoEQ fixed-band preview easier to read.
+- Polish the Visualizer idle and running states.
+
 ### Fixed
+- Preserve output volume during fallback and recovery instead of resetting it.
+- Restore the active calibration profile without overwriting manual EQ changes.
+- Preserve Direct AutoEQ previews and honor an explicit fixed-band selection.
 - Allow AutoEQ preamps below −20 dB when deeper attenuation is required, without silently dropping Direct filters or applying calibration twice.
 - Keep 10/31 band previews from applying or persisting stale interpolated gains while Apply is pending.
-- Keep the experimental Personalized and phone-mic calibration features disabled by default; gate the phone-mic server and protect its local CA key.
+- Reopen the main window from the Dock and recreate it after it was closed.
+- Keep experimental Personalized and phone-mic calibration features disabled by default; gate their windows, the phone-mic server and its local CA key.
 
 ## [1.5.0] — 2026-11-27
 
