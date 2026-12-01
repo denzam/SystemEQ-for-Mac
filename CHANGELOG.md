@@ -21,7 +21,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Allow AutoEQ preamps below −20 dB when deeper attenuation is required, without silently dropping Direct filters or applying calibration twice.
 - Keep 10/31 band previews from applying or persisting stale interpolated gains while Apply is pending.
 - Reopen the main window from the Dock and recreate it after it was closed.
-- Keep experimental Personalized and phone-mic calibration features disabled by default; gate their windows, the phone-mic server and its local CA key.
+- Keep experimental Personalized, phone-mic calibration, standalone Room Tuning and Resonance Finder features off by default; gate their windows and the phone-mic server, and protect its local CA key.
 
 ## [1.5.0] — 2026-11-27
 

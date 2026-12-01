@@ -12,6 +12,8 @@ final class FeatureRegistryTests: XCTestCase {
 
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+        XCTAssertFalse(registry.isEnabled(.subjectiveRoomTuning))
+        XCTAssertFalse(registry.isEnabled(.resonanceFinder))
     }
 
     func testCoreFeaturesRemainEnabled() {
@@ -31,6 +33,8 @@ final class FeatureRegistryTests: XCTestCase {
 
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+        XCTAssertFalse(registry.isEnabled(.subjectiveRoomTuning))
+        XCTAssertFalse(registry.isEnabled(.resonanceFinder))
     }
 
     func testMalformedFeaturesJSONIsRejected() {
@@ -48,5 +52,7 @@ final class FeatureRegistryTests: XCTestCase {
 
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+        XCTAssertFalse(registry.isEnabled(.subjectiveRoomTuning))
+        XCTAssertFalse(registry.isEnabled(.resonanceFinder))
     }
 }
