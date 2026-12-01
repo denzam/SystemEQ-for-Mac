@@ -242,13 +242,15 @@ final class ProcessTapEngine {
         aggregateID = newAggregateID
 
         let originalBufferFrames = deviceBufferFrames(aggregateID)
-        if originalBufferFrames > 128 {
+        let targets: [UInt32] = ProcessInfo.processInfo.arguments.contains("--native-buffer-64") ? [64, 128] : [128]
+        var observedBufferFrames = originalBufferFrames
+        for target in targets where observedBufferFrames > target {
             var address = AudioObjectPropertyAddress(
                 mSelector: kAudioDevicePropertyBufferFrameSize,
                 mScope: kAudioObjectPropertyScopeGlobal,
                 mElement: kAudioObjectPropertyElementMain
             )
-            var requestedBufferFrames: UInt32 = 128
+            var requestedBufferFrames = target
             let size = UInt32(MemoryLayout<UInt32>.size)
             let bufferStatus = AudioObjectSetPropertyData(
                 aggregateID,
@@ -258,6 +260,10 @@ final class ProcessTapEngine {
                 size,
                 &requestedBufferFrames
             )
+            if target == 64 {
+                let observed = deviceBufferFrames(aggregateID)
+                if observed > 0 { observedBufferFrames = observed }
+            }
             if bufferStatus != noErr {
                 dlog("Native buffer request failed: \(bufferStatus)", category: .engine)
             }
