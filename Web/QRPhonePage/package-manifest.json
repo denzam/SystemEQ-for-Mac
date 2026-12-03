@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "canonicalPage": "/stage3a/peer.html",
+  "origin": "same https origin as the signaling relay",
+  "files": [
+    "stage3a/peer.html",
+    "phone/phone-page.mjs",
+    "phone/phone-app.mjs",
+    "phone/phone.css",
+    "phone/capture-adapter.mjs",
+    "phone/capture-lifecycle.mjs",
+    "phone/capture-input-worklet.js",
+    "phone/vendor/measurement-transfer.mjs",
+    "phone/vendor/secure-link.mjs",
+    "phone/vendor/secure-pairing.mjs"
+  ],
+  "excluded": [
+    "fixture/",
+    "local certificates",
+    "pilot tokens",
+    "test-only MediaStream injection"
+  ],
+  "responseHeaders": {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff"
+  },
+  "signaling": {
+    "createSession": { "method": "POST", "path": "/v1/sessions", "auth": "pilot secret outside this package" },
+    "readMessages": { "method": "GET", "path": "/v1/sessions/{sessionId}/messages", "auth": "short-lived role bearer" },
+    "writeMessages": { "method": "POST", "path": "/v1/sessions/{sessionId}/messages", "auth": "short-lived role bearer" },
+    "resetSession": { "method": "POST", "path": "/v1/sessions/{sessionId}/reset", "auth": "pilot secret outside this package" }
+  },
+  "pilotRequirements": [
+    "A separately approved HTTPS origin and relay address.",
+    "Independent short-lived Mac and phone credentials.",
+    "Positive proof of the actual LAN route, not only host/prflx or no-TURN.",
+    "Physical Safari/Chrome and iPhone/Android validation."
+  ]
+}

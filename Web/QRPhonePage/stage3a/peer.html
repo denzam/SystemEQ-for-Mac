@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <title>SystemEQ measurement</title>
+  <link rel="stylesheet" href="../phone/phone.css">
+</head>
+<body>
+  <main>
+    <h1>SystemEQ measurement</h1>
+    <p id="status">Waiting for the Mac…</p>
+    <p id="error" role="alert"></p>
+    <button id="start" type="button" disabled>Start microphone</button>
+    <p class="hint">The microphone is requested only after you tap the button. Keep this page open until the measurement finishes.</p>
+  </main>
+  <script type="module" src="../phone/phone-page.mjs"></script>
+</body>
+</html>

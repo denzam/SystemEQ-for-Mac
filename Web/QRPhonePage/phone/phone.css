@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: Canvas;
+  color: CanvasText;
+}
+
+main {
+  width: min(34rem, calc(100vw - 3rem));
+  padding: 1.5rem;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+p {
+  margin: 0.75rem 0;
+  line-height: 1.45;
+}
+
+#error {
+  min-height: 1.45em;
+  color: #c62828;
+}
+
+button {
+  width: 100%;
+  min-height: 3rem;
+  border: 0;
+  border-radius: 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  color: white;
+  background: #1565c0;
+}
+
+button:disabled {
+  opacity: 0.45;
+}
+
+.hint {
+  color: GrayText;
+  font-size: 0.9rem;
+}

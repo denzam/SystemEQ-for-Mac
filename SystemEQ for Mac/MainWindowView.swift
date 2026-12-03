@@ -42,17 +42,19 @@ struct MainWindowView: View {
 
                 // Features List
                 VStack(spacing: AppSpacing.sm) {
-                    ForEach(featureRegistry.ordered().filter { $0.id != .phoneMicCalibration }) { (feature: Feature) in
-                        FeatureButton(
-                            title: localizedTitle(for: feature.id),
-                            icon: iconForFeature(feature.id),
-                            subtitle: subtitleForFeature(feature.id)
-                        ) {
-                            if !WindowCoordinator.shared.focus(id: feature.id.rawValue) {
-                                openWindow(id: feature.id.rawValue)
+                    ForEach(featureRegistry.ordered()
+                        .filter { $0.id != .phoneMicCalibration && $0.id != .qrCalibrationSession
+                        }) { (feature: Feature) in
+                            FeatureButton(
+                                title: localizedTitle(for: feature.id),
+                                icon: iconForFeature(feature.id),
+                                subtitle: subtitleForFeature(feature.id)
+                            ) {
+                                if !WindowCoordinator.shared.focus(id: feature.id.rawValue) {
+                                    openWindow(id: feature.id.rawValue)
+                                }
                             }
                         }
-                    }
                 }
                 .frame(maxWidth: 290)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -86,6 +88,7 @@ struct MainWindowView: View {
         case .autoeq: "headphones"
         case .personalized: "brain.head.profile"
         case .phoneMicCalibration: "qrcode.viewfinder"
+        case .qrCalibrationSession: "qrcode"
         case .routing: "arrow.triangle.branch"
         case .settings: "gearshape"
         case .visualizer: "waveform"
@@ -100,6 +103,7 @@ struct MainWindowView: View {
         case .autoeq: localizationManager.localized(.featureAutoEQSubtitle)
         case .personalized: localizationManager.localized(.personalizedHearingProfile)
         case .phoneMicCalibration: localizationManager.localized(.phoneMicCalibrationSubtitle)
+        case .qrCalibrationSession: localizationManager.localized(.qrCalibrationDesc)
         case .routing: localizationManager.localized(.featureRoutingSubtitle)
         case .settings: localizationManager.localized(.featureSettingsSubtitle)
         case .visualizer: localizationManager.localized(.featureVisualizerSubtitle)
@@ -120,6 +124,8 @@ struct MainWindowView: View {
             localizationManager.localized(.personalized)
         case .phoneMicCalibration:
             localizationManager.localized(.phoneMicCalibrationTitle)
+        case .qrCalibrationSession:
+            localizationManager.localized(.qrCalibrationTitle)
         case .routing:
             localizationManager.localized(.routing)
         case .settings:

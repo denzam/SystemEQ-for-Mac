@@ -82,6 +82,11 @@ public enum LocalizedString: String, CaseIterable {
     case audioBackendAutomatic
     case audioBackendNative
     case audioBackendBlackHole
+    case nativeBufferSize
+    case nativeBufferActual
+    case nativeBufferUnknown
+    case nativeBufferNextStart
+    case nativeBufferDifferentSize
     case launchAtLogin
     case showMenuBarIcon
     case hideDockIcon
@@ -667,6 +672,24 @@ public enum LocalizedString: String, CaseIterable {
     case phoneMicNoNetwork
     case featureDisabled
     case phoneMicCASetupURL
+    case qrCalibrationTitle
+    case qrCalibrationDesc
+    case qrCalibrationOpen
+    case qrCalibrationStop
+    case qrCalibrationAllowSignal
+    case qrCalibrationScanHint
+    case qrCalibrationShowResult
+    case qrCalibrationHideResult
+    case qrCalibrationResultFormat
+    case qrCalibrationStatusIdle
+    case qrCalibrationStatusPreparing
+    case qrCalibrationStatusWaiting
+    case qrCalibrationStatusPhoneConnected
+    case qrCalibrationStatusReady
+    case qrCalibrationStatusRecording
+    case qrCalibrationStatusCompleted
+    case qrCalibrationStatusError
+    case qrCalibrationStatusCancelled
     case abActiveFiltersCount
     case abNowPlayingOriginal
     case abNowPlayingFiltered

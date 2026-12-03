@@ -1,0 +1,13 @@
+{
+  "stage": "4B2A",
+  "upstream": {
+    "stage2/secure-pairing.mjs": "d0b4ba7ca281e66434b82d945abffd97d5f62adf9b5ba2030313522a68634a05",
+    "stage3a/secure-link.mjs": "0ae3ef4b66ef5ac370bce1b6cbd0ffd91f47a5f5f3b9ad0b5813797fcab567a4",
+    "stage3b/measurement-transfer.mjs": "25dbb5e9e4e8f59a17122b5e0baad98fa54838ca6f7ff91de9acc1994fe9c669"
+  },
+  "extraction": {
+    "secure-pairing.mjs": "vendored verbatim",
+    "secure-link.mjs": "Mac-only: validation, QR link, relay client, direct-pair predicate; phone session/offer/parse helpers removed",
+    "measurement-transfer.mjs": "Mac-only: WAV validation, block decode, registry, Mac measurement; phone capture/send helpers removed"
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="systemeq-fixture-mode" content="__FIXTURE_MODE__">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <title>SystemEQ fixture phone</title>
+  <link rel="stylesheet" href="../phone/phone.css">
+</head>
+<body>
+  <main>
+    <h1>SystemEQ measurement</h1>
+    <p id="status">Starting…</p>
+    <p id="error" role="alert"></p>
+  </main>
+  <script type="module" src="../phone/fixture/fixture-entry.mjs"></script>
+</body>
+</html>

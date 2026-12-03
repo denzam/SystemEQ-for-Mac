@@ -12,6 +12,7 @@ final class FeatureRegistryTests: XCTestCase {
 
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+        XCTAssertFalse(registry.isEnabled(.qrCalibrationSession))
         XCTAssertFalse(registry.isEnabled(.subjectiveRoomTuning))
         XCTAssertFalse(registry.isEnabled(.resonanceFinder))
     }
@@ -33,6 +34,7 @@ final class FeatureRegistryTests: XCTestCase {
 
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+        XCTAssertFalse(registry.isEnabled(.qrCalibrationSession))
         XCTAssertFalse(registry.isEnabled(.subjectiveRoomTuning))
         XCTAssertFalse(registry.isEnabled(.resonanceFinder))
     }
@@ -52,6 +54,7 @@ final class FeatureRegistryTests: XCTestCase {
 
         XCTAssertFalse(registry.isEnabled(.personalized))
         XCTAssertFalse(registry.isEnabled(.phoneMicCalibration))
+        XCTAssertFalse(registry.isEnabled(.qrCalibrationSession))
         XCTAssertFalse(registry.isEnabled(.subjectiveRoomTuning))
         XCTAssertFalse(registry.isEnabled(.resonanceFinder))
     }

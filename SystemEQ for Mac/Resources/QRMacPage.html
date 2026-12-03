@@ -1,0 +1,2414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F/TrWh4kXhDW21bUxNm2FEddQFvhgoI3yhJWhNwu6KM='; style-src 'sha256-JtMVT9SVdfKaI5AIqwqDO6BRUwyNaI6TnLac96brgWM='; img-src data:; connect-src __SYSTEMEQ_RELAY_ORIGIN__; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- SystemEQ Stage 4B2A local QR page. Built offline by Scripts/build_qr_page.py from Web/QRMacPage. Upstream verified sources: stage2/secure-pairing.mjs d0b4ba7ca281e66434b82d945abffd97d5f62adf9b5ba2030313522a68634a05; stage3a/secure-link.mjs 0ae3ef4b66ef5ac370bce1b6cbd0ffd91f47a5f5f3b9ad0b5813797fcab567a4; stage3b/measurement-transfer.mjs 25dbb5e9e4e8f59a17122b5e0baad98fa54838ca6f7ff91de9acc1994fe9c669. Do not edit this generated file. -->
+<title>SystemEQ Room Measurement</title>
+<style>
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: transparent;
+  color: #f5f5f7;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.qr-panel {
+  width: min(360px, 100%);
+  text-align: center;
+}
+
+.qr-mark {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+h1 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+#status {
+  margin: 0;
+  min-height: 22px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(245, 245, 247, 0.82);
+}
+
+.hint {
+  margin: 16px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(245, 245, 247, 0.5);
+}
+
+.qr-panel[data-state="error"] #status {
+  color: #ff9f9a;
+}
+</style>
+</head>
+<body>
+<main id="qr-panel" class="qr-panel" data-state="starting">
+  <div class="qr-mark" aria-hidden="true">EQ</div>
+  <h1>Room measurement</h1>
+  <p id="status" role="status" aria-live="polite">Starting…</p>
+  <p class="hint">Keep this window open until the measurement finishes.</p>
+</main>
+<script>
+(function () {
+"use strict";
+const __SYSTEMEQ_SECURE_PAIRING__ = (function () {
+"use strict";
+const PROTOCOL_VERSION = 1;
+
+const ROLES = Object.freeze({MAC: "mac", PHONE: "phone"});
+const MESSAGE_TYPES = Object.freeze({OFFER: "offer", ANSWER: "answer", CANCEL: "cancel"});
+
+const LIMITS = Object.freeze({
+  secretBytes: 32,
+  sessionIdBytes: 16,
+  messageIdBytes: 16,
+  ivBytes: 12,
+  sessionTtlMs: 10 * 60 * 1000,
+  messageTtlMs: 2 * 60 * 1000,
+  maxEnvelopeBytes: 32 * 1024,
+  maxSdpBytes: 12 * 1024,
+  maxCandidates: 32,
+  maxCandidateBytes: 512,
+  maxCancelReasonBytes: 256,
+  maxMessagesPerDirection: 8,
+  maxSequence: 8,
+  maxQrBytes: 1024
+});
+
+const RELAY_CONTRACT = Object.freeze({
+  protocolVersion: PROTOCOL_VERSION,
+  role: "untrusted-relay",
+  authority: "none",
+  storesPayload: false,
+  logsPayload: false,
+  decryptsPayload: false,
+  authorizesConnections: false,
+  routesBy: ["sessionId", "to"],
+  visibleFields: ["v", "sessionId", "from", "to", "type", "seq", "exp", "id", "iv", "ct"],
+  maxEnvelopeBytes: LIMITS.maxEnvelopeBytes,
+  maxMessagesPerDirection: LIMITS.maxMessagesPerDirection,
+  sessionTtlMs: LIMITS.sessionTtlMs,
+  messageTtlMs: LIMITS.messageTtlMs,
+  enforcement: "The future Worker must enforce envelope size, session lifetime, recipient routing, monotonic sequence, and replay limits before forwarding; endpoints re-check every limit and authenticate ciphertext.",
+  cancelDelivery: "Best-effort only; a cancel with a missing earlier sequence is rejected as out-of-order, and the relay must not promise cancel delivery.",
+  note: "The relay cannot authorize, decrypt, substitute identities, or log payloads. Endpoints verify the QR-secret AEAD and bind both WebRTC DTLS SHA-256 fingerprints inside the authenticated description."
+});
+
+const CALLER_CONTRACT = Object.freeze({
+  implementedByModule: [
+    "QR secret generation and session-id derivation",
+    "directional HKDF-SHA-256 keys",
+    "AES-256-GCM offer, answer, and cancel envelopes",
+    "size, lifetime, order, replay, single-pair, and closed-state checks",
+    "SDP, candidate, and DTLS fingerprint binding",
+    "synchronous local close independent of relay and session TTL"
+  ],
+  callerResponsibilities: [
+    "Use one SecurePairing instance per QR and discard the QR after the first accepted answer.",
+    "Render qrPayload only on the Mac screen and keep it out of relay URLs and logs.",
+    "Pass SDP with all ICE candidates and the DTLS SHA-256 fingerprint to sealOffer or sealAnswer.",
+    "Apply only the SDP returned by acceptOffer or acceptAnswer to RTCPeerConnection.",
+    "Keep endpoint clocks within the message TTL; envelopes use absolute epoch milliseconds.",
+    "Call close() for guaranteed local shutdown; it is synchronous, needs no relay or valid session time, and wins over in-flight operations.",
+    "Treat sealCancel as best-effort remote notification; it closes local state even if envelope creation fails, while close() remains the explicit guaranteed shutdown.",
+    "Close RTCPeerConnection and call close() or sealCancel on timeout, user cancel, or mismatch.",
+    "Treat the relay as untrusted and never accept its claim of authorization."
+  ],
+  remoteCancelDelivery: "Best-effort; a cancel whose earlier sequence was not received is rejected as out-of-order, so callers must close locally by their deadline and must not promise remote cancel delivery.",
+  notImplemented: ["QR rendering", "QR scanning", "RTCPeerConnection setup", "relay transport", "Cloudflare Worker", "microphone capture", "persistent storage"],
+  relay: RELAY_CONTRACT
+});
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const cryptoImpl = globalThis.crypto;
+if (!cryptoImpl || !cryptoImpl.subtle) throw new Error("Web Crypto is unavailable");
+
+const PEER = Object.freeze({mac: "phone", phone: "mac"});
+const DIRECTIONS = Object.freeze({
+  "mac>phone": "SystemEQ-Pairing-v1|mac>phone",
+  "phone>mac": "SystemEQ-Pairing-v1|phone>mac"
+});
+const SESSION_INFO = "SystemEQ-Pairing-v1/session-id";
+const INVITATION_PREFIX = "seqpair1";
+const ENVELOPE_KEYS = Object.freeze(["v", "sessionId", "from", "to", "type", "seq", "exp", "id", "iv", "ct"]);
+
+class PairingError extends Error {
+  constructor(code, message = code) {
+    super(message);
+    this.name = "PairingError";
+    this.code = code;
+  }
+}
+
+function fail(code, message = code) {
+  throw new PairingError(code, message);
+}
+
+function isRole(value) {
+  return value === ROLES.MAC || value === ROLES.PHONE;
+}
+
+function isMessageType(value) {
+  return value === MESSAGE_TYPES.OFFER || value === MESSAGE_TYPES.ANSWER || value === MESSAGE_TYPES.CANCEL;
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function byteLength(text) {
+  return encoder.encode(text).length;
+}
+
+function secureRandom(length) {
+  const bytes = new Uint8Array(length);
+  cryptoImpl.getRandomValues(bytes);
+  return bytes;
+}
+
+function randomBytes(source, length) {
+  if (typeof source !== "function") fail("invalid-random");
+  let bytes;
+  try {
+    bytes = source(length);
+  } catch {
+    fail("invalid-random");
+  }
+  if (!(bytes instanceof Uint8Array) || bytes.length !== length) fail("invalid-random");
+  return bytes;
+}
+
+function b64urlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlDecode(text, maxBytes = LIMITS.maxEnvelopeBytes) {
+  if (typeof text !== "string" || !text || !/^[A-Za-z0-9_-]+$/.test(text) || text.length > maxBytes * 2) {
+    fail("invalid-envelope");
+  }
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
+  let binary;
+  try {
+    binary = atob(padded);
+  } catch {
+    fail("invalid-envelope");
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  if (bytes.length > maxBytes || b64urlEncode(bytes) !== text) fail("invalid-envelope");
+  return bytes;
+}
+
+async function sha256(bytes) {
+  return new Uint8Array(await cryptoImpl.subtle.digest("SHA-256", bytes));
+}
+
+function concatBytes(...chunks) {
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
+function normalizeFingerprint(value) {
+  if (typeof value !== "string") fail("invalid-description");
+  const parts = value.split(":");
+  if (parts.length !== 32 || !parts.every(part => /^[0-9A-Fa-f]{2}$/.test(part))) fail("invalid-description");
+  return parts.map(part => part.toUpperCase()).join(":");
+}
+
+function extractFingerprint(sdp) {
+  const matches = [...sdp.matchAll(/^a=fingerprint:sha-256 ([0-9A-Fa-f:]+)\r?$/gm)];
+  if (matches.length === 0) fail("missing-fingerprint");
+  const fingerprints = matches.map(match => normalizeFingerprint(match[1]));
+  if (new Set(fingerprints).size !== 1) fail("invalid-description");
+  return fingerprints[0];
+}
+
+function extractCandidates(sdp) {
+  return sdp.split(/\r?\n/).filter(line => line.startsWith("a=candidate:")).map(line => line.slice(2).trim());
+}
+
+function descriptionFromSdp(sdp) {
+  if (typeof sdp !== "string" || sdp.includes("\0")) fail("invalid-description");
+  if (byteLength(sdp) > LIMITS.maxSdpBytes) fail("too-large");
+  const fingerprint = extractFingerprint(sdp);
+  const candidates = extractCandidates(sdp);
+  if (candidates.length === 0) fail("missing-candidates");
+  if (candidates.length > LIMITS.maxCandidates) fail("candidate-limit");
+  for (const candidate of candidates) {
+    if (!/^candidate:[^\r\n]+$/.test(candidate)) fail("invalid-description");
+    if (byteLength(candidate) > LIMITS.maxCandidateBytes) fail("too-large");
+  }
+  return {sdp, candidates, fingerprint};
+}
+
+function validateDescriptionPayload(payload, role, sessionId) {
+  if (!isPlainObject(payload)) fail("invalid-description");
+  if (payload.role !== role) fail("wrong-role");
+  if (payload.sessionId !== sessionId) fail("wrong-session");
+  const description = descriptionFromSdp(payload.sdp);
+  if (payload.fingerprint !== description.fingerprint) fail("fingerprint-mismatch");
+  return description;
+}
+
+function encodeAad(envelope) {
+  return encoder.encode(JSON.stringify([
+    envelope.v,
+    envelope.sessionId,
+    envelope.from,
+    envelope.to,
+    envelope.type,
+    envelope.seq,
+    envelope.exp,
+    envelope.id
+  ]));
+}
+
+function validateEnvelope(envelope) {
+  if (!isPlainObject(envelope)) fail("invalid-envelope");
+  const keys = Object.keys(envelope).sort();
+  if (keys.length !== ENVELOPE_KEYS.length || keys.some((key, index) => key !== [...ENVELOPE_KEYS].sort()[index])) {
+    fail("invalid-envelope");
+  }
+  if (envelope.v !== PROTOCOL_VERSION) fail("invalid-version");
+  if (typeof envelope.sessionId !== "string" || b64urlDecode(envelope.sessionId, LIMITS.sessionIdBytes).length !== LIMITS.sessionIdBytes) fail("invalid-envelope");
+  if (!isRole(envelope.from) || !isRole(envelope.to) || envelope.from === envelope.to) fail("wrong-role");
+  if (!isMessageType(envelope.type)) fail("invalid-envelope");
+  if (!Number.isSafeInteger(envelope.seq) || envelope.seq < 1) fail("invalid-envelope");
+  if (envelope.seq > LIMITS.maxSequence) fail("sequence-limit");
+  if (!Number.isSafeInteger(envelope.exp) || envelope.exp <= 0) fail("invalid-envelope");
+  if (typeof envelope.id !== "string" || b64urlDecode(envelope.id, LIMITS.messageIdBytes).length !== LIMITS.messageIdBytes) fail("invalid-envelope");
+  if (typeof envelope.iv !== "string" || b64urlDecode(envelope.iv, LIMITS.ivBytes).length !== LIMITS.ivBytes) fail("invalid-envelope");
+  if (typeof envelope.ct !== "string") fail("invalid-envelope");
+  const ciphertext = b64urlDecode(envelope.ct, LIMITS.maxEnvelopeBytes);
+  if (ciphertext.length < 16) fail("invalid-envelope");
+  return envelope;
+}
+
+function encodeEnvelope(envelope) {
+  validateEnvelope(envelope);
+  const text = JSON.stringify(envelope);
+  if (byteLength(text) > LIMITS.maxEnvelopeBytes) fail("too-large");
+  return text;
+}
+
+function decodeEnvelope(text) {
+  if (typeof text !== "string" || byteLength(text) > LIMITS.maxEnvelopeBytes) fail("too-large");
+  let envelope;
+  try {
+    envelope = JSON.parse(text);
+  } catch {
+    fail("invalid-envelope");
+  }
+  return validateEnvelope(envelope);
+}
+
+function normalizeEnvelope(value) {
+  if (typeof value === "string") return decodeEnvelope(value);
+  return decodeEnvelope(encodeEnvelope(value));
+}
+
+async function deriveKeys(secretBytes, sessionIdBytes) {
+  const material = await cryptoImpl.subtle.importKey("raw", secretBytes, "HKDF", false, ["deriveKey"]);
+  const macToPhone = await cryptoImpl.subtle.deriveKey(
+    {name: "HKDF", hash: "SHA-256", salt: sessionIdBytes, info: encoder.encode(DIRECTIONS["mac>phone"])},
+    material,
+    {name: "AES-GCM", length: 256},
+    false,
+    ["encrypt", "decrypt"]
+  );
+  const phoneToMac = await cryptoImpl.subtle.deriveKey(
+    {name: "HKDF", hash: "SHA-256", salt: sessionIdBytes, info: encoder.encode(DIRECTIONS["phone>mac"])},
+    material,
+    {name: "AES-GCM", length: 256},
+    false,
+    ["encrypt", "decrypt"]
+  );
+  return {macToPhone, phoneToMac};
+}
+
+async function createInvitation(options = {}) {
+  const now = options.now ?? Date.now();
+  const ttlMs = options.ttlMs ?? LIMITS.sessionTtlMs;
+  const random = options.random === undefined ? secureRandom : options.random;
+  if (!Number.isSafeInteger(now) || now < 0) fail("invalid-invitation");
+  if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > LIMITS.sessionTtlMs) fail("invalid-invitation");
+  const secretBytes = randomBytes(random, LIMITS.secretBytes);
+  const expiresAt = now + ttlMs;
+  const qrPayload = `${INVITATION_PREFIX}.${b64urlEncode(secretBytes)}.${expiresAt}`;
+  if (byteLength(qrPayload) > LIMITS.maxQrBytes) fail("too-large");
+  const opened = await openInvitation(qrPayload, {now});
+  return {
+    qrPayload,
+    sessionId: opened.sessionId,
+    expiresAt: opened.expiresAt,
+    protocolVersion: PROTOCOL_VERSION
+  };
+}
+
+async function openInvitation(qrPayload, options = {}) {
+  const now = options.now ?? Date.now();
+  if (!Number.isSafeInteger(now) || now < 0) fail("invalid-invitation");
+  if (typeof qrPayload !== "string" || !qrPayload || byteLength(qrPayload) > LIMITS.maxQrBytes) fail("invalid-invitation");
+  const parts = qrPayload.split(".");
+  if (parts.length !== 3 || parts[0] !== INVITATION_PREFIX) fail("invalid-invitation");
+  const secretBytes = b64urlDecode(parts[1], LIMITS.secretBytes);
+  if (secretBytes.length !== LIMITS.secretBytes) fail("invalid-invitation");
+  if (!/^[0-9]+$/.test(parts[2])) fail("invalid-invitation");
+  const expiresAt = Number(parts[2]);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) fail("invitation-expired");
+  if (expiresAt - now > LIMITS.sessionTtlMs) fail("invalid-invitation");
+  const sessionIdBytes = await sha256(concatBytes(encoder.encode(SESSION_INFO), secretBytes));
+  const sessionId = b64urlEncode(sessionIdBytes.slice(0, LIMITS.sessionIdBytes));
+  return {
+    qrPayload,
+    secretBytes,
+    sessionId,
+    expiresAt,
+    protocolVersion: PROTOCOL_VERSION
+  };
+}
+
+class SecurePairing {
+  #role;
+  #sessionId;
+  #expiresAt;
+  #now;
+  #random;
+  #messageTtlMs;
+  #sendKey;
+  #recvKey;
+  #sendSeq = 0;
+  #recvSeq = 0;
+  #sendCount = 0;
+  #recvCount = 0;
+  #usedIds = new Set();
+  #usedIvs = new Set();
+  #state = "idle";
+  #offer = null;
+  #answer = null;
+  #closed = false;
+  #queue = Promise.resolve();
+  #epoch = 0;
+  #closeReason = null;
+
+  constructor(fields) {
+    this.#role = fields.role;
+    this.#sessionId = fields.sessionId;
+    this.#expiresAt = fields.expiresAt;
+    this.#now = fields.now;
+    this.#random = fields.random;
+    this.#messageTtlMs = fields.messageTtlMs;
+    this.#sendKey = fields.sendKey;
+    this.#recvKey = fields.recvKey;
+  }
+
+  static async fromQR(options = {}) {
+    const role = options.role;
+    if (!isRole(role)) fail("invalid-role");
+    const now = typeof options.now === "function" ? options.now : () => (options.now ?? Date.now());
+    const random = options.random === undefined ? secureRandom : options.random;
+    if (typeof random !== "function") fail("invalid-random");
+    const messageTtlMs = options.messageTtlMs ?? LIMITS.messageTtlMs;
+    if (!Number.isSafeInteger(messageTtlMs) || messageTtlMs <= 0 || messageTtlMs > LIMITS.messageTtlMs) {
+      fail("invalid-invitation");
+    }
+    const opened = await openInvitation(options.qrPayload, {now: now()});
+    const sessionIdBytes = b64urlDecode(opened.sessionId, LIMITS.sessionIdBytes);
+    const keys = await deriveKeys(opened.secretBytes, sessionIdBytes);
+    const isMac = role === ROLES.MAC;
+    return new SecurePairing({
+      role,
+      sessionId: opened.sessionId,
+      expiresAt: opened.expiresAt,
+      now,
+      random,
+      messageTtlMs,
+      sendKey: isMac ? keys.macToPhone : keys.phoneToMac,
+      recvKey: isMac ? keys.phoneToMac : keys.macToPhone
+    });
+  }
+
+  get role() {
+    return this.#role;
+  }
+
+  get peerRole() {
+    return PEER[this.#role];
+  }
+
+  get state() {
+    return this.#state;
+  }
+
+  get paired() {
+    return this.#state === "paired";
+  }
+
+  get closed() {
+    return this.#closed;
+  }
+
+  get sessionId() {
+    return this.#sessionId;
+  }
+
+  get expiresAt() {
+    return this.#expiresAt;
+  }
+
+  #assertRole(expected) {
+    if (this.#role !== expected) fail("invalid-role");
+  }
+
+  #assertOpen() {
+    if (this.#closed) fail("closed");
+  }
+
+  #assertEpoch(epoch) {
+    if (this.#closed || epoch !== this.#epoch) fail("closed");
+  }
+
+  #clock() {
+    const now = this.#now();
+    if (!Number.isSafeInteger(now) || now < 0) fail("invalid-time");
+    if (now >= this.#expiresAt) fail("session-expired");
+    return now;
+  }
+
+  #newId() {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const bytes = randomBytes(this.#random, LIMITS.messageIdBytes);
+      const id = b64urlEncode(bytes);
+      if (!this.#usedIds.has(id)) return id;
+    }
+    fail("invalid-random");
+  }
+
+  #newIv() {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const bytes = randomBytes(this.#random, LIMITS.ivBytes);
+      const iv = b64urlEncode(bytes);
+      if (!this.#usedIvs.has(iv)) return iv;
+    }
+    fail("invalid-random");
+  }
+
+  #enqueue(operation) {
+    const run = this.#queue.then(operation, operation);
+    this.#queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  #assertLive(envelope) {
+    const now = this.#clock();
+    if (envelope.exp <= now) fail("expired");
+    if (envelope.exp > this.#expiresAt) fail("invalid-envelope");
+  }
+
+  #markClosed(reason) {
+    if (this.#closed) return false;
+    this.#closed = true;
+    this.#epoch += 1;
+    this.#state = "cancelled";
+    this.#closeReason = reason;
+    return true;
+  }
+
+  #commitReceive(envelope) {
+    if (envelope.seq !== this.#recvSeq + 1) fail("out-of-order");
+    if (this.#usedIds.has(envelope.id) || this.#usedIvs.has(envelope.iv)) fail("replayed");
+    this.#recvSeq = envelope.seq;
+    this.#recvCount += 1;
+    this.#usedIds.add(envelope.id);
+    this.#usedIvs.add(envelope.iv);
+  }
+
+  close(reason = "closed") {
+    const alreadyClosed = this.#closed;
+    if (!alreadyClosed) this.#markClosed(typeof reason === "string" ? reason : "closed");
+    return {closed: true, alreadyClosed, reason: this.#closeReason};
+  }
+
+  async #seal(type, payload, epoch) {
+    this.#assertEpoch(epoch);
+    if (this.#sendCount >= LIMITS.maxMessagesPerDirection) fail("message-limit");
+    const now = this.#clock();
+    const seq = this.#sendSeq + 1;
+    if (seq > LIMITS.maxSequence) fail("sequence-limit");
+    const exp = Math.min(now + this.#messageTtlMs, this.#expiresAt);
+    if (exp <= now) fail("session-expired");
+    const id = this.#newId();
+    const iv = this.#newIv();
+    const envelope = {
+      v: PROTOCOL_VERSION,
+      sessionId: this.#sessionId,
+      from: this.#role,
+      to: this.peerRole,
+      type,
+      seq,
+      exp,
+      id,
+      iv,
+      ct: ""
+    };
+    const aad = encodeAad(envelope);
+    const ciphertext = await cryptoImpl.subtle.encrypt(
+      {name: "AES-GCM", iv: b64urlDecode(iv, LIMITS.ivBytes), additionalData: aad},
+      this.#sendKey,
+      encoder.encode(JSON.stringify(payload))
+    );
+    this.#assertEpoch(epoch);
+    this.#assertLive(envelope);
+    envelope.ct = b64urlEncode(new Uint8Array(ciphertext));
+    encodeEnvelope(envelope);
+    this.#sendSeq = seq;
+    this.#sendCount += 1;
+    this.#usedIds.add(id);
+    this.#usedIvs.add(iv);
+    return envelope;
+  }
+
+  async #open(envelope, expectedType, epoch) {
+    this.#assertEpoch(epoch);
+    if (envelope.type !== expectedType) fail("wrong-type");
+    if (envelope.sessionId !== this.#sessionId) fail("wrong-session");
+    if (envelope.from !== this.peerRole || envelope.to !== this.#role) fail("wrong-role");
+    const now = this.#clock();
+    if (envelope.exp <= now) fail("expired");
+    if (envelope.exp > this.#expiresAt) fail("invalid-envelope");
+    if (this.#usedIds.has(envelope.id) || this.#usedIvs.has(envelope.iv)) fail("replayed");
+    if (this.#recvSeq + 1 !== envelope.seq) fail("out-of-order");
+    if (this.#recvCount >= LIMITS.maxMessagesPerDirection) fail("message-limit");
+    let plaintext;
+    try {
+      plaintext = await cryptoImpl.subtle.decrypt(
+        {
+          name: "AES-GCM",
+          iv: b64urlDecode(envelope.iv, LIMITS.ivBytes),
+          additionalData: encodeAad(envelope)
+        },
+        this.#recvKey,
+        b64urlDecode(envelope.ct, LIMITS.maxEnvelopeBytes)
+      );
+    } catch {
+      fail("auth-failed");
+    }
+    this.#assertEpoch(epoch);
+    this.#assertLive(envelope);
+    let payload;
+    try {
+      payload = JSON.parse(decoder.decode(plaintext));
+    } catch {
+      fail("invalid-envelope");
+    }
+    if (!isPlainObject(payload) || payload.sessionId !== this.#sessionId) fail("invalid-envelope");
+    if (payload.role !== envelope.from) fail("wrong-role");
+    return payload;
+  }
+
+  async sealOffer(sdp) {
+    return this.#enqueue(async () => {
+      const epoch = this.#epoch;
+      this.#assertRole(ROLES.MAC);
+      this.#assertOpen();
+      if (this.#state !== "idle" || this.#offer) fail("invalid-state");
+      const description = descriptionFromSdp(sdp);
+      const envelope = await this.#seal(MESSAGE_TYPES.OFFER, {
+        role: ROLES.MAC,
+        sessionId: this.#sessionId,
+        sdp: description.sdp,
+        fingerprint: description.fingerprint
+      }, epoch);
+      this.#assertEpoch(epoch);
+      this.#offer = {
+        id: envelope.id,
+        fingerprint: description.fingerprint,
+        sdp: description.sdp,
+        candidates: description.candidates
+      };
+      this.#state = "offer-sent";
+      return envelope;
+    });
+  }
+
+  async acceptOffer(envelope) {
+    return this.#enqueue(async () => {
+      const epoch = this.#epoch;
+      this.#assertRole(ROLES.PHONE);
+      this.#assertOpen();
+      if (this.#state !== "idle" || this.#offer) fail("invalid-state");
+      const decoded = normalizeEnvelope(envelope);
+      const payload = await this.#open(decoded, MESSAGE_TYPES.OFFER, epoch);
+      const description = validateDescriptionPayload(payload, ROLES.MAC, this.#sessionId);
+      this.#assertEpoch(epoch);
+      this.#assertLive(decoded);
+      this.#commitReceive(decoded);
+      this.#offer = {
+        id: decoded.id,
+        fingerprint: description.fingerprint,
+        sdp: description.sdp,
+        candidates: description.candidates
+      };
+      this.#state = "offer-received";
+      return {
+        envelopeId: decoded.id,
+        sdp: description.sdp,
+        candidates: [...description.candidates],
+        fingerprint: description.fingerprint
+      };
+    });
+  }
+
+  async sealAnswer(sdp) {
+    return this.#enqueue(async () => {
+      const epoch = this.#epoch;
+      this.#assertRole(ROLES.PHONE);
+      this.#assertOpen();
+      if (this.#state !== "offer-received" || !this.#offer || this.#answer) fail("invalid-state");
+      const description = descriptionFromSdp(sdp);
+      const envelope = await this.#seal(MESSAGE_TYPES.ANSWER, {
+        role: ROLES.PHONE,
+        sessionId: this.#sessionId,
+        sdp: description.sdp,
+        fingerprint: description.fingerprint,
+        answerTo: this.#offer.id,
+        macFingerprint: this.#offer.fingerprint
+      }, epoch);
+      this.#assertEpoch(epoch);
+      this.#answer = {
+        id: envelope.id,
+        fingerprint: description.fingerprint,
+        sdp: description.sdp,
+        candidates: description.candidates
+      };
+      this.#state = "answer-sent";
+      return envelope;
+    });
+  }
+
+  async acceptAnswer(envelope) {
+    return this.#enqueue(async () => {
+      const epoch = this.#epoch;
+      this.#assertRole(ROLES.MAC);
+      this.#assertOpen();
+      if (this.#state !== "offer-sent" || !this.#offer || this.#answer) fail("invalid-state");
+      const decoded = normalizeEnvelope(envelope);
+      const payload = await this.#open(decoded, MESSAGE_TYPES.ANSWER, epoch);
+      const description = validateDescriptionPayload(payload, ROLES.PHONE, this.#sessionId);
+      if (payload.answerTo !== this.#offer.id) fail("answer-mismatch");
+      if (payload.macFingerprint !== this.#offer.fingerprint) fail("fingerprint-mismatch");
+      this.#assertEpoch(epoch);
+      this.#assertLive(decoded);
+      this.#commitReceive(decoded);
+      this.#answer = {
+        id: decoded.id,
+        fingerprint: description.fingerprint,
+        sdp: description.sdp,
+        candidates: description.candidates
+      };
+      this.#state = "paired";
+      return {
+        envelopeId: decoded.id,
+        sdp: description.sdp,
+        candidates: [...description.candidates],
+        fingerprint: description.fingerprint,
+        offerFingerprint: this.#offer.fingerprint
+      };
+    });
+  }
+
+  async sealCancel(reason = "cancelled") {
+    return this.#enqueue(async () => {
+      const epoch = this.#epoch;
+      this.#assertOpen();
+      if (typeof reason !== "string" || byteLength(reason) > LIMITS.maxCancelReasonBytes) fail("too-large");
+      try {
+        const envelope = await this.#seal(MESSAGE_TYPES.CANCEL, {
+          role: this.#role,
+          sessionId: this.#sessionId,
+          reason
+        }, epoch);
+        this.#assertEpoch(epoch);
+        this.#markClosed("local-cancel");
+        return envelope;
+      } catch (error) {
+        if (!this.#closed) this.#markClosed("local-cancel");
+        throw error;
+      }
+    });
+  }
+
+  async acceptCancel(envelope) {
+    return this.#enqueue(async () => {
+      const epoch = this.#epoch;
+      this.#assertOpen();
+      const decoded = normalizeEnvelope(envelope);
+      const payload = await this.#open(decoded, MESSAGE_TYPES.CANCEL, epoch);
+      if (payload.role !== this.peerRole) fail("wrong-role");
+      if (typeof payload.reason !== "string" || byteLength(payload.reason) > LIMITS.maxCancelReasonBytes) fail("too-large");
+      this.#assertEpoch(epoch);
+      this.#assertLive(decoded);
+      this.#commitReceive(decoded);
+      this.#markClosed("remote-cancel");
+      return {cancelled: true, reason: payload.reason, envelopeId: decoded.id};
+    });
+  }
+
+  get closeReason() {
+    return this.#closeReason;
+  }
+}
+return {PROTOCOL_VERSION, ROLES, MESSAGE_TYPES, LIMITS, RELAY_CONTRACT, CALLER_CONTRACT, PairingError, encodeEnvelope, decodeEnvelope, createInvitation, openInvitation, SecurePairing};
+})();
+
+const __SYSTEMEQ_SECURE_LINK__ = (function () {
+"use strict";
+const {ROLES, SecurePairing, decodeEnvelope} = __SYSTEMEQ_SECURE_PAIRING__;
+
+const QR_VERSION = 1;
+const QR_PREFIX = "s3q1";
+const LINK_LIMITS = Object.freeze({
+  relaySessionIdLength: 22,
+  bearerLength: 43,
+  maxLinkBytes: 2048,
+  maxQrLifetimeMs: 10 * 60 * 1000,
+  maxRequests: 256,
+  maxPolls: 120,
+  pollDelayMs: 100,
+  requestTimeoutMs: 8000
+});
+
+class LinkError extends Error {
+  constructor(code, message = code) {
+    super(message);
+    this.name = "LinkError";
+    this.code = code;
+  }
+}
+
+function fail(code, message = code) {
+  throw new LinkError(code, message);
+}
+
+function base64urlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64urlDecode(text, maxBytes) {
+  if (typeof text !== "string" || !text || !/^[A-Za-z0-9_-]+$/.test(text) || text.length > maxBytes * 2) {
+    fail("invalid-qr");
+  }
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
+  let binary;
+  try {
+    binary = atob(padded);
+  } catch {
+    fail("invalid-qr");
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  if (bytes.length > maxBytes || base64urlEncode(bytes) !== text) fail("invalid-qr");
+  return bytes;
+}
+
+function validLength(value, length) {
+  return typeof value === "string" && value.length === length && /^[A-Za-z0-9_-]+$/.test(value);
+}
+
+function validPairingPayload(value) {
+  return typeof value === "string" && value.length >= 60 && value.length <= 1024 && /^seqpair1\.[A-Za-z0-9_-]+\.[0-9]+$/.test(value);
+}
+
+function validateConfig(config) {
+  if (!config || typeof config !== "object") fail("invalid-config");
+  let page;
+  let relay;
+  try {
+    page = new URL(config.pageUrl);
+    relay = new URL(config.relayOrigin);
+  } catch {
+    fail("invalid-config");
+  }
+  if (page.protocol !== "https:" || relay.protocol !== "https:") fail("invalid-config");
+  if (page.pathname === "/" || page.pathname.endsWith("/")) fail("invalid-config");
+  if (page.search !== "" || page.hash !== "") fail("invalid-config");
+  if (relay.pathname !== "/" || relay.search !== "" || relay.hash !== "") fail("invalid-config");
+  if (config.pageOrigin !== page.origin || config.relayOrigin !== relay.origin) fail("invalid-config");
+  return {
+    pageUrl: page.origin + page.pathname,
+    pageOrigin: page.origin,
+    pagePath: page.pathname,
+    qrPageUrl: page.origin + page.pathname + "?role=phone",
+    relayOrigin: relay.origin
+  };
+}
+
+function encodeQrLink(config, fields) {
+  const trusted = validateConfig(config);
+  if (!fields || typeof fields !== "object") fail("invalid-qr");
+  if (!validLength(fields.relaySessionId, LINK_LIMITS.relaySessionIdLength)) fail("invalid-qr");
+  if (!validLength(fields.phoneBearer, LINK_LIMITS.bearerLength)) fail("invalid-qr");
+  if (!validPairingPayload(fields.pairingQrPayload)) fail("invalid-qr");
+  if (!Number.isSafeInteger(fields.expiresAt) || fields.expiresAt <= 0) fail("invalid-qr");
+  if (fields.sampleRate !== 44100 && fields.sampleRate !== 48000) fail("invalid-qr");
+  const payload = {
+    v: QR_VERSION,
+    sid: fields.relaySessionId,
+    cap: fields.phoneBearer,
+    pair: fields.pairingQrPayload,
+    exp: fields.expiresAt,
+    rate: fields.sampleRate
+  };
+  const fragment = QR_PREFIX + "." + base64urlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+  const link = trusted.qrPageUrl + "#" + fragment;
+  if (new TextEncoder().encode(link).length > LINK_LIMITS.maxLinkBytes) fail("too-large");
+  return link;
+}
+
+function abortError() {
+  return new DOMException("Aborted", "AbortError");
+}
+
+function createRelayClient(options) {
+  const {
+    relayOrigin,
+    sessionId,
+    bearer,
+    role,
+    fetchImpl = fetch,
+    signal,
+    maxRequests = LINK_LIMITS.maxRequests,
+    requestTimeoutMs = LINK_LIMITS.requestTimeoutMs
+  } = options || {};
+  let trusted;
+  try {
+    trusted = new URL(relayOrigin);
+  } catch {
+    fail("invalid-config");
+  }
+  if (trusted.protocol !== "https:" || trusted.pathname !== "/" || trusted.search !== "" || trusted.hash !== "") fail("invalid-config");
+  if (!validLength(sessionId, LINK_LIMITS.relaySessionIdLength)) fail("invalid-session");
+  if (!validLength(bearer, LINK_LIMITS.bearerLength)) fail("invalid-bearer");
+  if (role !== ROLES.MAC && role !== ROLES.PHONE) fail("invalid-role");
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs <= 0) fail("invalid-config");
+  let requests = 0;
+  let stopped = false;
+  const headers = {"Authorization": "Bearer " + bearer, "X-Pairing-Role": role};
+
+  async function request(path, init = {}) {
+    if (stopped) fail("stopped");
+    if (signal?.aborted) throw abortError();
+    requests += 1;
+    if (requests > maxRequests) fail("request-limit");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const onOuterAbort = () => controller.abort();
+    signal?.addEventListener("abort", onOuterAbort, {once: true});
+    const deadline = new Promise((_, reject) => {
+      controller.signal.addEventListener("abort", () => reject(abortError()), {once: true});
+    });
+    try {
+      let response;
+      let text;
+      try {
+        response = await Promise.race([
+          fetchImpl(trusted.origin + path, {
+            ...init,
+            headers: {...headers, ...(init.headers || {})},
+            signal: controller.signal,
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error"
+          }),
+          deadline
+        ]);
+        if (!response) fail("relay-error");
+        text = await Promise.race([response.text(), deadline]);
+      } catch (error) {
+        if (error instanceof LinkError) throw error;
+        if (signal?.aborted || controller.signal.aborted) {
+          if (signal?.aborted) throw abortError();
+          fail("request-timeout");
+        }
+        fail("relay-unreachable");
+      }
+      if (signal?.aborted) throw abortError();
+      if (controller.signal.aborted) fail("request-timeout");
+      let body = null;
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        body = null;
+      }
+      if (!response.ok) {
+        let code = "relay-error";
+        if (typeof body?.error === "string") code = body.error;
+        fail(code);
+      }
+      return body;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onOuterAbort);
+    }
+  }
+
+  return {
+    get requests() {
+      return requests;
+    },
+    async read(after) {
+      if (!Number.isSafeInteger(after) || after < 0) fail("invalid-position");
+      const body = await request(`/v1/sessions/${encodeURIComponent(sessionId)}/messages?after=${after}`);
+      if (!body || !Array.isArray(body.messages)) fail("invalid-mailbox");
+      if (body.messages.length > LINK_LIMITS.maxRequests) fail("invalid-mailbox");
+      let expected = after + 1;
+      const messages = body.messages.map(message => {
+        const decoded = decodeEnvelope(JSON.stringify(message));
+        if (decoded.seq !== expected) fail("out-of-order");
+        expected += 1;
+        return decoded;
+      });
+      return {messages, next: body.next};
+    },
+    async send(envelope) {
+      const decoded = decodeEnvelope(JSON.stringify(envelope));
+      const body = await request(`/v1/sessions/${encodeURIComponent(sessionId)}/messages`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(decoded)
+      });
+      if (!body || body.accepted !== true) fail("invalid-send");
+      return body;
+    },
+    stop() {
+      stopped = true;
+    }
+  };
+}
+
+function pairIsDirect(stats) {
+  const pair = stats?.pair;
+  const selection = stats?.selection;
+  if (!pair || !selection) return false;
+  if (selection.source !== "transport-selected-id") return false;
+  if (selection.dtlsState !== "connected") return false;
+  if (selection.selectedTransportCount !== 1 || selection.transportCount !== 1) return false;
+  if (typeof pair.id !== "string" || pair.id !== selection.selectedCandidatePairId) return false;
+  if (pair.nominated !== true) return false;
+  if (pair.state !== "succeeded" || pair.protocol !== "udp") return false;
+  if (!["host", "prflx"].includes(pair.localType) || !["host", "prflx"].includes(pair.remoteType)) return false;
+  if (stats.relayCandidates !== 0) return false;
+  return true;
+}
+return {QR_VERSION, QR_PREFIX, LINK_LIMITS, LinkError, validateConfig, encodeQrLink, createRelayClient, pairIsDirect};
+})();
+
+const __SYSTEMEQ_MEASUREMENT_TRANSFER__ = (function () {
+"use strict";
+const MEASUREMENT_PROTOCOL_VERSION = 1;
+
+const MEASUREMENT_LIMITS = Object.freeze({
+  sampleRates: Object.freeze([44100, 48000]),
+  channels: 1,
+  bitsPerSample: 16,
+  blockBytes: 4096,
+  maxUnackedBlocks: 4,
+  maxBlocks: 1024,
+  maxBytes: 4 * 1024 * 1024,
+  maxFrames: 2 * 1024 * 1024,
+  minDurationMs: 1500,
+  maxDurationMs: 30000,
+  ttlMs: 120000,
+  maxClockSkewMs: 1000,
+  registryMaxEntries: 256,
+  pairingSessionTtlMs: 600000,
+  idBytes: 16,
+  idLength: 22,
+  headerBytes: 30
+});
+
+const ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const FRAME_MAGIC = "S3B1";
+const FRAME_TYPE_BLOCK = 1;
+const FRAME_ROLE_PHONE = 1;
+
+class MeasurementError extends Error {
+  constructor(code, message = code) {
+    super(message);
+    this.name = "MeasurementError";
+    this.code = code;
+  }
+}
+
+function fail(code, message = code) {
+  throw new MeasurementError(code, message);
+}
+
+function encodeMeasurementId(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== MEASUREMENT_LIMITS.idBytes) fail("invalid-measurement-id");
+  let output = "";
+  let buffer = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    buffer = (buffer << 8) | byte;
+    bits += 8;
+    while (bits >= 6) {
+      bits -= 6;
+      output += ID_ALPHABET[(buffer >> bits) & 63];
+    }
+  }
+  if (bits > 0) output += ID_ALPHABET[(buffer << (6 - bits)) & 63];
+  return output;
+}
+
+function decodeMeasurementId(text) {
+  if (typeof text !== "string" || text.length !== MEASUREMENT_LIMITS.idLength) fail("invalid-measurement-id");
+  let buffer = 0;
+  let bits = 0;
+  const bytes = [];
+  for (const char of text) {
+    const value = ID_ALPHABET.indexOf(char);
+    if (value < 0) fail("invalid-measurement-id");
+    buffer = (buffer << 6) | value;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 255);
+    }
+  }
+  if (bytes.length !== MEASUREMENT_LIMITS.idBytes) fail("invalid-measurement-id");
+  const canonical = encodeMeasurementId(Uint8Array.from(bytes));
+  if (canonical !== text) fail("invalid-measurement-id");
+  return Uint8Array.from(bytes);
+}
+
+function readAscii(source, offset, length) {
+  let text = "";
+  for (let index = 0; index < length; index++) text += String.fromCharCode(source[offset + index]);
+  return text;
+}
+
+function assertSampleRate(sampleRate) {
+  if (!MEASUREMENT_LIMITS.sampleRates.includes(sampleRate)) fail("unsupported-sample-rate");
+}
+
+function assertToken(token) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(token)) fail("invalid-token");
+}
+
+function frameDurationMs(frameCount, sampleRate) {
+  return (frameCount * 1000) / sampleRate;
+}
+
+function validateWav(wav) {
+  if (!(wav instanceof Uint8Array) || wav.length < 44) fail("invalid-wav");
+  if (wav.length > MEASUREMENT_LIMITS.maxBytes) fail("too-large");
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  if (readAscii(wav, 0, 4) !== "RIFF" || readAscii(wav, 8, 4) !== "WAVE") fail("invalid-wav");
+  if (view.getUint32(4, true) !== wav.length - 8) fail("invalid-wav");
+  if (readAscii(wav, 12, 4) !== "fmt " || view.getUint32(16, true) !== 16) fail("invalid-wav");
+  if (view.getUint16(20, true) !== 1) fail("invalid-wav");
+  if (view.getUint16(22, true) !== MEASUREMENT_LIMITS.channels) fail("invalid-wav");
+  const sampleRate = view.getUint32(24, true);
+  if (!MEASUREMENT_LIMITS.sampleRates.includes(sampleRate)) fail("invalid-wav");
+  if (view.getUint32(28, true) !== sampleRate * 2) fail("invalid-wav");
+  if (view.getUint16(32, true) !== 2) fail("invalid-wav");
+  if (view.getUint16(34, true) !== MEASUREMENT_LIMITS.bitsPerSample) fail("invalid-wav");
+  if (readAscii(wav, 36, 4) !== "data") fail("invalid-wav");
+  const dataBytes = view.getUint32(40, true);
+  if (dataBytes !== wav.length - 44 || dataBytes % 2 !== 0) fail("invalid-wav");
+  const frameCount = dataBytes / 2;
+  if (frameCount > MEASUREMENT_LIMITS.maxFrames) fail("too-many-frames");
+  const durationMs = frameDurationMs(frameCount, sampleRate);
+  if (durationMs < MEASUREMENT_LIMITS.minDurationMs || durationMs > MEASUREMENT_LIMITS.maxDurationMs) fail("invalid-wav");
+  return {sampleRate, frameCount, durationMs, dataBytes};
+}
+
+function decodeBlockFrame(frame, measurementId) {
+  const id = decodeMeasurementId(measurementId);
+  if (!(frame instanceof Uint8Array)) fail("invalid-frame");
+  if (frame.length < MEASUREMENT_LIMITS.headerBytes + 1) fail("invalid-frame");
+  if (frame.length > MEASUREMENT_LIMITS.headerBytes + MEASUREMENT_LIMITS.blockBytes) fail("invalid-frame");
+  if (readAscii(frame, 0, 4) !== FRAME_MAGIC) fail("invalid-frame");
+  if (frame[4] !== MEASUREMENT_PROTOCOL_VERSION || frame[5] !== FRAME_TYPE_BLOCK || frame[6] !== FRAME_ROLE_PHONE || frame[7] !== 0) fail("invalid-frame");
+  for (let index = 0; index < id.length; index++) {
+    if (frame[8 + index] !== id[index]) fail("invalid-frame");
+  }
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  const sequence = view.getUint32(24, false);
+  const payloadLength = view.getUint16(28, false);
+  if (sequence < 1 || payloadLength < 1 || payloadLength > MEASUREMENT_LIMITS.blockBytes) fail("invalid-frame");
+  if (frame.length !== MEASUREMENT_LIMITS.headerBytes + payloadLength) fail("invalid-frame");
+  return {sequence, payload: frame.slice(MEASUREMENT_LIMITS.headerBytes)};
+}
+
+function assertAuthorized(authorization) {
+  if (!authorization || authorization.approved !== true || authorization.directPair !== true || authorization.pairingLive !== true || authorization.channelOpen !== true) fail("unauthorized");
+}
+
+function assertKeys(message, fields) {
+  const expected = ["v", "type", "role", "to", "measurementId", "exp", ...fields];
+  const keys = Object.keys(message);
+  if (keys.length !== expected.length || !expected.every(key => Object.hasOwn(message, key))) fail("invalid-message");
+}
+
+function validateMessage(message, {type, role, to, measurementId, expiresAt, fields = []}) {
+  if (!message || typeof message !== "object" || Array.isArray(message)) fail("invalid-message");
+  assertKeys(message, fields);
+  if (message.v !== MEASUREMENT_PROTOCOL_VERSION) fail("invalid-version");
+  if (message.type !== type || message.role !== role || message.to !== to) fail("invalid-message");
+  if (message.measurementId !== measurementId) fail("invalid-measurement-id");
+  if (!Number.isSafeInteger(message.exp) || message.exp !== expiresAt) fail("invalid-message");
+}
+
+async function sha256(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return new Uint8Array(digest);
+}
+
+function toHex(bytes) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const TERMINAL_STATES = new Set(["completed", "cancelled", "closed", "expired", "failed"]);
+
+function createMeasurementRegistry(options = {}) {
+  const {
+    maxEntries = MEASUREMENT_LIMITS.registryMaxEntries,
+    historyTtlMs = MEASUREMENT_LIMITS.pairingSessionTtlMs,
+    now = () => Date.now()
+  } = options;
+  if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) fail("invalid-config");
+  if (!Number.isSafeInteger(historyTtlMs) || historyTtlMs <= 0) fail("invalid-config");
+  let active = null;
+  const used = new Map();
+  function prune() {
+    const current = now();
+    for (const [measurementId, expiresAt] of used) {
+      if (expiresAt <= current) used.delete(measurementId);
+    }
+  }
+  return {
+    reserve(measurementId) {
+      decodeMeasurementId(measurementId);
+      prune();
+      if (active !== null) fail("measurement-active");
+      if (used.has(measurementId)) fail("measurement-reused");
+      if (used.size >= maxEntries) fail("registry-full");
+      used.set(measurementId, now() + historyTtlMs);
+      active = measurementId;
+    },
+    release(measurementId) {
+      if (active === measurementId) active = null;
+    },
+    assertActive(measurementId) {
+      if (active !== measurementId) fail("measurement-not-active");
+    },
+    get size() {
+      return used.size;
+    }
+  };
+}
+
+function createMacMeasurement(options = {}) {
+  const {
+    measurementId,
+    sampleRate,
+    authorization,
+    registry,
+    now = () => Date.now(),
+    ttlMs = MEASUREMENT_LIMITS.ttlMs
+  } = options;
+  assertAuthorized(authorization);
+  assertSampleRate(sampleRate);
+  if (!registry || typeof registry.reserve !== "function") fail("missing-registry");
+  if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > MEASUREMENT_LIMITS.ttlMs) fail("invalid-ttl");
+  const startedAt = now();
+  const expiresAt = startedAt + ttlMs;
+  registry.reserve(measurementId);
+  let state = "awaiting-ready";
+  let chunks = [];
+  let receivedBytes = 0;
+  let expectedSequence = 1;
+  let lastPayloadLength = null;
+  let sweepToken = null;
+
+  function isTerminal() {
+    return TERMINAL_STATES.has(state);
+  }
+
+  function clear() {
+    chunks = [];
+    receivedBytes = 0;
+    expectedSequence = 1;
+    lastPayloadLength = null;
+    sweepToken = null;
+  }
+
+  function terminal(next) {
+    if (isTerminal()) return;
+    state = next;
+    clear();
+    registry.release(measurementId);
+  }
+
+  function failNow(code) {
+    terminal("failed");
+    throw new MeasurementError(code);
+  }
+
+  function assertLive() {
+    if (now() >= expiresAt) {
+      terminal("expired");
+      throw new MeasurementError("expired");
+    }
+  }
+
+  function assertState(expected) {
+    if (state !== expected) failNow("invalid-state");
+  }
+
+  function message(type, role, to, fields = {}) {
+    return {v: MEASUREMENT_PROTOCOL_VERSION, type, role, to, measurementId, exp: expiresAt, ...fields};
+  }
+
+  function grantMessage() {
+    assertLive();
+    assertState("awaiting-ready");
+    return message("grant", "mac", "phone", {sampleRate, iat: startedAt});
+  }
+
+  function acceptReady(ready) {
+    assertLive();
+    assertState("awaiting-ready");
+    try {
+      validateMessage(ready, {type: "ready", role: "phone", to: "mac", measurementId, expiresAt, fields: ["sampleRate"]});
+    } catch (error) {
+      failNow(error?.code || "invalid-message");
+    }
+    if (ready.sampleRate !== sampleRate) failNow("recording-not-ready");
+    state = "ready";
+    return true;
+  }
+
+  function permitSweep(token) {
+    assertLive();
+    assertState("ready");
+    assertToken(token);
+    sweepToken = token;
+    state = "awaiting-recording-start";
+    return message("sweep", "mac", "phone", {token});
+  }
+
+  function acceptRecordingStarted(recordingStarted) {
+    assertLive();
+    assertState("awaiting-recording-start");
+    try {
+      validateMessage(recordingStarted, {
+        type: "recording-started",
+        role: "phone",
+        to: "mac",
+        measurementId,
+        expiresAt,
+        fields: ["token"]
+      });
+      assertToken(recordingStarted.token);
+    } catch (error) {
+      failNow(error?.code || "invalid-recording-start");
+    }
+    if (sweepToken === null || recordingStarted.token !== sweepToken) failNow("invalid-recording-start");
+    sweepToken = null;
+    state = "awaiting-blocks";
+    return true;
+  }
+
+  function acceptBlock(frame) {
+    if (state === "finishing") throw new MeasurementError("unexpected-block");
+    assertLive();
+    if (state !== "awaiting-blocks" && state !== "receiving") failNow("invalid-state");
+    let decoded;
+    try {
+      decoded = decodeBlockFrame(frame, measurementId);
+    } catch (error) {
+      failNow(error?.code || "invalid-frame");
+    }
+    if (decoded.sequence !== expectedSequence) failNow("unexpected-sequence");
+    if (expectedSequence > MEASUREMENT_LIMITS.maxBlocks) failNow("too-many-blocks");
+    if (lastPayloadLength !== null && lastPayloadLength !== MEASUREMENT_LIMITS.blockBytes) failNow("noncanonical-block");
+    if (receivedBytes + decoded.payload.length > MEASUREMENT_LIMITS.maxBytes) failNow("too-large");
+    if ((receivedBytes + decoded.payload.length) / 2 > MEASUREMENT_LIMITS.maxFrames) failNow("too-many-frames");
+    chunks.push(decoded.payload);
+    receivedBytes += decoded.payload.length;
+    lastPayloadLength = decoded.payload.length;
+    expectedSequence += 1;
+    state = "receiving";
+    return message("ack", "mac", "phone", {sequence: decoded.sequence, receivedBytes});
+  }
+
+  async function finish(complete) {
+    assertLive();
+    if (state !== "receiving") failNow("invalid-state");
+    state = "finishing";
+    try {
+      validateMessage(complete, {type: "complete", role: "phone", to: "mac", measurementId, expiresAt, fields: ["totalBytes", "blockCount", "sha256"]});
+    } catch (error) {
+      failNow(error?.code || "invalid-message");
+    }
+    if (!Number.isSafeInteger(complete.totalBytes) || complete.totalBytes !== receivedBytes) failNow("size-mismatch");
+    if (!Number.isSafeInteger(complete.blockCount) || complete.blockCount !== expectedSequence - 1) failNow("size-mismatch");
+    if (complete.blockCount > MEASUREMENT_LIMITS.maxBlocks) failNow("too-many-blocks");
+    if (complete.totalBytes > MEASUREMENT_LIMITS.maxBytes) failNow("too-large");
+    if (typeof complete.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(complete.sha256)) failNow("invalid-message");
+    const bytes = new Uint8Array(receivedBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    let hash;
+    try {
+      hash = await sha256(bytes);
+    } catch {
+      failNow("digest-failed");
+    }
+    if (state !== "finishing") {
+      if (state === "expired") throw new MeasurementError("expired");
+      throw new MeasurementError("aborted");
+    }
+    if (now() >= expiresAt) {
+      terminal("expired");
+      throw new MeasurementError("expired");
+    }
+    if (toHex(hash) !== complete.sha256) failNow("hash-mismatch");
+    let info;
+    try {
+      info = validateWav(bytes);
+    } catch (error) {
+      failNow(error?.code || "invalid-wav");
+    }
+    if (info.sampleRate !== sampleRate) failNow("unsupported-sample-rate");
+    terminal("completed");
+    return {wav: bytes, sampleRate: info.sampleRate, frameCount: info.frameCount, durationMs: info.durationMs, sha256: complete.sha256};
+  }
+
+  function acceptCancel(cancelMessage) {
+    if (isTerminal()) return false;
+    assertLive();
+    try {
+      validateMessage(cancelMessage, {type: "cancel", role: "phone", to: "mac", measurementId, expiresAt, fields: ["reason"]});
+    } catch (error) {
+      failNow(error?.code || "invalid-message");
+    }
+    if (typeof cancelMessage.reason !== "string" || cancelMessage.reason.length > 120) failNow("invalid-message");
+    terminal("cancelled");
+    return true;
+  }
+
+  function cancel(reason = "cancelled") {
+    if (isTerminal()) return null;
+    const cancelMessage = {
+      v: MEASUREMENT_PROTOCOL_VERSION,
+      type: "cancel",
+      role: "mac",
+      to: "phone",
+      measurementId,
+      reason: String(reason).slice(0, 120),
+      exp: expiresAt
+    };
+    terminal("cancelled");
+    return cancelMessage;
+  }
+
+  function close() {
+    if (!isTerminal()) terminal("closed");
+  }
+
+  function expire() {
+    if (now() >= expiresAt) terminal("expired");
+  }
+
+  return {
+    get measurementId() {
+      return measurementId;
+    },
+    get sampleRate() {
+      return sampleRate;
+    },
+    get state() {
+      return state;
+    },
+    get expiresAt() {
+      return expiresAt;
+    },
+    get bufferedBytes() {
+      return receivedBytes;
+    },
+    get expectedSequence() {
+      return expectedSequence;
+    },
+    grantMessage,
+    acceptReady,
+    permitSweep,
+    acceptRecordingStarted,
+    acceptBlock,
+    finish,
+    acceptCancel,
+    cancel,
+    close,
+    expire
+  };
+}
+return {MEASUREMENT_PROTOCOL_VERSION, MEASUREMENT_LIMITS, MeasurementError, encodeMeasurementId, decodeMeasurementId, validateWav, decodeBlockFrame, createMeasurementRegistry, createMacMeasurement};
+})();
+
+const {CALLER_CONTRACT, LIMITS, MESSAGE_TYPES, PROTOCOL_VERSION, PairingError, RELAY_CONTRACT, ROLES, SecurePairing, createInvitation, decodeEnvelope, encodeEnvelope, openInvitation} = __SYSTEMEQ_SECURE_PAIRING__;
+const {LINK_LIMITS, LinkError, QR_PREFIX, QR_VERSION, createRelayClient, encodeQrLink, pairIsDirect, validateConfig} = __SYSTEMEQ_SECURE_LINK__;
+const {MEASUREMENT_LIMITS, MEASUREMENT_PROTOCOL_VERSION, MeasurementError, createMacMeasurement, createMeasurementRegistry, decodeBlockFrame, decodeMeasurementId, encodeMeasurementId, validateWav} = __SYSTEMEQ_MEASUREMENT_TRANSFER__;
+const nativeHandler = window.webkit?.messageHandlers?.systemeqQR || null;
+const statusNode = document.getElementById("status");
+const panelNode = document.getElementById("qr-panel");
+const pageState = {
+  phase: "starting",
+  error: null,
+  shutdown: false,
+  resultSent: false,
+  phoneOpen: false,
+  phoneReadyReported: false,
+  phoneReadyControl: false,
+  nativeSweepAuthorized: false,
+  sweepToken: null,
+  sweepSent: false,
+  recordingStartedReported: false,
+  channelOpen: false,
+  events: [],
+  bootstrap: null,
+  messageQueue: Promise.resolve()
+};
+let bootstrap = null;
+let pairing = null;
+let relay = null;
+let pc = null;
+let channel = null;
+let macMeasurement = null;
+let measurementRegistry = null;
+let expiryTimer = null;
+const abortController = new AbortController();
+
+window.__systemeqQRPage = {
+  get phase() {
+    return pageState.phase;
+  },
+  get error() {
+    return pageState.error;
+  },
+  get resultSent() {
+    return pageState.resultSent;
+  },
+  get events() {
+    return pageState.events.slice();
+  },
+  inspectSelectedPair: function() {
+    return selectedPair(true);
+  }
+};
+
+window.__systemeqQRBridge = {
+  sweepAuthorized: function(token) {
+    if (pageState.shutdown) return;
+    if (!isToken(token, 22)) {
+      failPage(pageFailure("invalid-sweep-token"));
+      return;
+    }
+    pageState.nativeSweepAuthorized = true;
+    pageState.sweepToken = token;
+    sendSweepIfReady();
+  }
+};
+
+function pushEvent(name) {
+  if (pageState.events.length >= 64) pageState.events.shift();
+  pageState.events.push({at: performance.now(), name: String(name)});
+}
+
+function setStatus(text) {
+  if (statusNode) statusNode.textContent = String(text);
+}
+
+function markErrorState() {
+  if (panelNode) panelNode.dataset.state = "error";
+}
+
+function postNative(message) {
+  if (!nativeHandler) return;
+  try {
+    nativeHandler.postMessage(message);
+  } catch {
+  }
+}
+
+function safeCode(value) {
+  const text = String(value || "error")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+    .slice(0, 64);
+  return text || "error";
+}
+
+function pageFailure(code) {
+  const error = new Error(code);
+  error.code = safeCode(code);
+  return error;
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isToken(value, length) {
+  return typeof value === "string" && new RegExp("^[A-Za-z0-9_-]{" + length + "}$").test(value);
+}
+
+function canonicalOrigin(value) {
+  if (typeof value !== "string" || value.length > 256) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || !url.hostname) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  if (url.pathname !== "/") return null;
+  return url.origin;
+}
+
+function validPhonePageURL(value) {
+  if (typeof value !== "string" || value.length > 512) return false;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || !url.hostname) return false;
+  if (url.username || url.password || url.search || url.hash) return false;
+  return url.pathname !== "/" && !url.pathname.endsWith("/");
+}
+
+function validBootstrap(value) {
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value).sort().join(",");
+  if (keys !== "expiresAt,generation,macBearer,measurementId,pairingId,phoneBearer,phonePageURL,relayOrigin,relaySessionId,sampleRate,userApproved,version") {
+    return false;
+  }
+  const now = Date.now();
+  if (value.version !== 1) return false;
+  if (!isToken(value.pairingId, 22) || !isToken(value.measurementId, 22)) return false;
+  if (!Number.isSafeInteger(value.generation) || value.generation <= 0) return false;
+  if (!Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now) return false;
+  if (value.expiresAt - now > 600000 + 1000) return false;
+  if (value.sampleRate !== 44100 && value.sampleRate !== 48000) return false;
+  if (canonicalOrigin(value.relayOrigin) !== value.relayOrigin) return false;
+  if (!isToken(value.relaySessionId, 22)) return false;
+  if (!isToken(value.macBearer, 43) || !isToken(value.phoneBearer, 43)) return false;
+  if (!validPhonePageURL(value.phonePageURL)) return false;
+  if (value.userApproved !== true) return false;
+  return true;
+}
+
+function pairingLive() {
+  return !pageState.shutdown &&
+    !abortController.signal.aborted &&
+    Boolean(pairing) &&
+    pairing.closed !== true &&
+    pairing.expiresAt > Date.now();
+}
+
+function channelOpen() {
+  return Boolean(channel) && channel.readyState === "open";
+}
+
+function sendJSON(target, object) {
+  if (!target || target.readyState !== "open") return false;
+  target.send(JSON.stringify(object));
+  return true;
+}
+
+function abortError() {
+  return new DOMException("Aborted", "AbortError");
+}
+
+function withTimeout(promise, milliseconds, code) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(pageFailure(code)), milliseconds);
+    promise.then(
+      value => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      error => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+function delay(milliseconds, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, milliseconds);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(abortError());
+    }
+    signal?.addEventListener("abort", onAbort, {once: true});
+  });
+}
+
+function waitForGathering(target, timeoutMs, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    if (target.iceGatheringState === "complete") {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("ice-gathering-timeout"));
+    }, timeoutMs);
+    function cleanup() {
+      clearTimeout(timer);
+      target.removeEventListener("icegatheringstatechange", check);
+      signal?.removeEventListener("abort", aborted);
+    }
+    function check() {
+      if (target.iceGatheringState === "complete") {
+        cleanup();
+        resolve();
+      }
+    }
+    function aborted() {
+      cleanup();
+      reject(abortError());
+    }
+    target.addEventListener("icegatheringstatechange", check);
+    signal?.addEventListener("abort", aborted, {once: true});
+  });
+}
+
+function waitForChannel(target, timeoutMs, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    if (target.readyState === "open") {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("channel-open-timeout"));
+    }, timeoutMs);
+    function cleanup() {
+      clearTimeout(timer);
+      target.removeEventListener("open", opened);
+      signal?.removeEventListener("abort", aborted);
+    }
+    function opened() {
+      cleanup();
+      resolve();
+    }
+    function aborted() {
+      cleanup();
+      reject(abortError());
+    }
+    target.addEventListener("open", opened);
+    signal?.addEventListener("abort", aborted, {once: true});
+  });
+}
+
+function waitForEnvelope(client, type, after, maxPolls, signal) {
+  return (async () => {
+    let cursor = after;
+    for (let poll = 0; poll < maxPolls; poll += 1) {
+      if (signal?.aborted) throw abortError();
+      const mailbox = await client.read(cursor);
+      if (signal?.aborted) throw abortError();
+      if (mailbox.messages.length > 1) throw pageFailure("unexpected-batch");
+      if (mailbox.messages.length === 1) {
+        const envelope = mailbox.messages[0];
+        if (envelope.seq !== cursor + 1) throw pageFailure("out-of-order");
+        if (envelope.type !== type) throw pageFailure("unexpected-envelope");
+        return envelope;
+      }
+      await delay(100, signal);
+    }
+    throw pageFailure("poll-limit");
+  })();
+}
+
+function sdpCandidates(description) {
+  if (!description || typeof description.sdp !== "string") return [];
+  return description.sdp
+    .split(/\r?\n/)
+    .filter(line => line.startsWith("a=candidate:"))
+    .slice(0, 32)
+    .map(line => {
+      const fields = line.slice("a=candidate:".length).trim().split(/\s+/);
+      if (fields.length < 8) return null;
+      return {
+        foundation: fields[0],
+        component: fields[1],
+        protocol: fields[2],
+        priority: fields[3],
+        address: fields[4],
+        port: Number(fields[5]),
+        type: fields[7],
+        relatedAddress: fields[8] === "raddr" ? fields[9] : null,
+        relatedPort: fields[10] === "rport" ? Number(fields[11]) : null
+      };
+    })
+    .filter(candidate => candidate !== null);
+}
+
+async function selectedPair(includeAddresses = false) {
+  try {
+    const stats = await pc.getStats();
+    const localCandidates = new Map();
+    const remoteCandidates = new Map();
+    const pairs = [];
+    const transports = [];
+    stats.forEach(report => {
+      if (report.type === "local-candidate") localCandidates.set(report.id, report);
+      if (report.type === "remote-candidate") remoteCandidates.set(report.id, report);
+      if (report.type === "candidate-pair") pairs.push(report);
+      if (report.type === "transport") transports.push(report);
+    });
+    let relayCandidates = 0;
+    localCandidates.forEach(candidate => {
+      if (candidate.candidateType === "relay") relayCandidates += 1;
+    });
+    remoteCandidates.forEach(candidate => {
+      if (candidate.candidateType === "relay") relayCandidates += 1;
+    });
+    const selectedTransports = transports.filter(transport => typeof transport.selectedCandidatePairId === "string" && transport.selectedCandidatePairId);
+    const selection = {
+      source: "transport-selected-id",
+      transportCount: transports.length,
+      selectedTransportCount: selectedTransports.length
+    };
+    if (selectedTransports.length !== 1) {
+      return {pair: null, relayCandidates, selection: {...selection, source: "no-unambiguous-transport"}};
+    }
+    const transport = selectedTransports[0];
+    if (transport.dtlsState !== "connected") {
+      return {pair: null, relayCandidates, selection: {...selection, source: "transport-not-confirmed", dtlsState: transport.dtlsState || null}};
+    }
+    const pair = pairs.find(item => item.id === transport.selectedCandidatePairId);
+    if (!pair) {
+      return {pair: null, relayCandidates, selection: {...selection, source: "missing-selected-pair"}};
+    }
+    const local = localCandidates.get(pair.localCandidateId) || {};
+    const remote = remoteCandidates.get(pair.remoteCandidateId) || {};
+    const selected = {
+      id: pair.id,
+      state: pair.state || null,
+      nominated: pair.nominated === true,
+      protocol: local.protocol || null,
+      localType: local.candidateType || null,
+      remoteType: remote.candidateType || null
+    };
+    if (includeAddresses) {
+      selected.localPort = local.port || null;
+      selected.remotePort = remote.port || null;
+      selected.localFoundation = local.foundation || null;
+      selected.remoteFoundation = remote.foundation || null;
+      selected.localCandidateId = pair.localCandidateId || null;
+      selected.remoteCandidateId = pair.remoteCandidateId || null;
+      selected.localAddress = typeof local.address === "string" ? local.address : null;
+      selected.remoteAddress = typeof remote.address === "string" ? remote.address : null;
+      selected.localRelatedAddress = typeof local.relatedAddress === "string" ? local.relatedAddress : null;
+      selected.remoteRelatedAddress = typeof remote.relatedAddress === "string" ? remote.relatedAddress : null;
+      selected.localUrl = typeof local.url === "string" ? local.url : null;
+      selected.remoteUrl = typeof remote.url === "string" ? remote.url : null;
+      selected.localPriority = typeof local.priority === "number" ? local.priority : null;
+      selected.remotePriority = typeof remote.priority === "number" ? remote.priority : null;
+      selected.localSdpCandidates = sdpCandidates(pc.localDescription);
+      selected.remoteSdpCandidates = sdpCandidates(pc.remoteDescription);
+    }
+    return {
+      pair: selected,
+      relayCandidates,
+      selection: {
+        ...selection,
+        dtlsState: transport.dtlsState,
+        selectedCandidatePairId: transport.selectedCandidatePairId
+      }
+    };
+  } catch (error) {
+    return {error: String(error), relayCandidates: -1, selection: {source: "stats-error"}};
+  }
+}
+
+async function confirmedDirectPair(signal, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  let stats = await selectedPair();
+  while (!pairIsDirect(stats)) {
+    if (signal?.aborted) throw abortError();
+    if (Date.now() >= deadline) break;
+    await delay(50, signal);
+    stats = await selectedPair();
+  }
+  if (signal?.aborted) throw abortError();
+  return stats;
+}
+
+async function reportTransport() {
+  const stats = await confirmedDirectPair(abortController.signal);
+  if (!pairIsDirect(stats)) throw pageFailure("pair-not-direct");
+  if (!pairingLive() || !channelOpen() || pageState.shutdown) throw pageFailure("transport-closed");
+  postNative({
+    type: "transport-ready",
+    measurementId: bootstrap.measurementId,
+    generation: bootstrap.generation,
+    pair: stats.pair,
+    selection: stats.selection,
+    relayCandidates: stats.relayCandidates
+  });
+  pushEvent("transport-ready");
+  return stats;
+}
+
+function sendSweepIfReady() {
+  if (pageState.shutdown || !pageState.nativeSweepAuthorized || !pageState.phoneReadyControl) return;
+  if (pageState.sweepSent || !macMeasurement || macMeasurement.state !== "ready") return;
+  if (!isToken(pageState.sweepToken, 22) || !pairingLive() || !channelOpen()) {
+    failPage(pageFailure("sweep-without-transport"));
+    return;
+  }
+  try {
+    const sweep = macMeasurement.permitSweep(pageState.sweepToken);
+    pageState.sweepToken = null;
+    if (!sendJSON(channel, {type: "stage3b2-control", action: "sweep", sweep})) {
+      throw pageFailure("channel-closed");
+    }
+    pageState.sweepSent = true;
+    setStatus("Measuring...");
+    pushEvent("sweep-sent");
+  } catch (error) {
+    failPage(error);
+  }
+}
+
+async function requestMeasurementGrant() {
+  if (!pageState.phoneOpen || pageState.shutdown || macMeasurement) {
+    throw pageFailure("unexpected-phone-ready");
+  }
+  const fresh = await confirmedDirectPair(abortController.signal);
+  if (!pairIsDirect(fresh) || !pairingLive() || !channelOpen()) {
+    throw pageFailure("phone-ready-without-pair");
+  }
+  const ttlMs = Math.min(MEASUREMENT_LIMITS.ttlMs, Math.floor(pairing.expiresAt - Date.now()) - 1000);
+  if (ttlMs <= 0) throw pageFailure("expired");
+  const measurement = createMacMeasurement({
+    measurementId: bootstrap.measurementId,
+    sampleRate: bootstrap.sampleRate,
+    authorization: {
+      approved: true,
+      directPair: true,
+      pairingLive: pairingLive(),
+      channelOpen: true
+    },
+    registry: measurementRegistry,
+    ttlMs
+  });
+  if (measurement.expiresAt > pairing.expiresAt) {
+    measurement.close();
+    throw pageFailure("grant-exceeds-pairing");
+  }
+  macMeasurement = measurement;
+  const grant = measurement.grantMessage();
+  if (!sendJSON(channel, {
+    type: "stage3b2-control",
+    action: "grant",
+    measurementId: bootstrap.measurementId,
+    sampleRate: bootstrap.sampleRate,
+    grant
+  })) {
+    throw pageFailure("channel-closed");
+  }
+  setStatus("Phone preparing...");
+  pushEvent("grant-sent");
+}
+
+async function handleReadyControl(message) {
+  if (!macMeasurement || pageState.phoneReadyControl || pageState.shutdown) {
+    throw pageFailure("unexpected-ready");
+  }
+  macMeasurement.acceptReady(message.ready);
+  const fresh = await confirmedDirectPair(abortController.signal);
+  if (!pairIsDirect(fresh) || !pairingLive() || !channelOpen()) {
+    throw pageFailure("ready-without-pair");
+  }
+  pageState.phoneReadyControl = true;
+  pageState.phoneReadyReported = true;
+  postNative({
+    type: "phone-ready",
+    measurementId: bootstrap.measurementId,
+    sampleRate: bootstrap.sampleRate
+  });
+  setStatus("Waiting for measurement authorization...");
+  pushEvent("phone-ready-reported");
+  sendSweepIfReady();
+}
+
+async function handleRecordingStarted(message) {
+  if (!macMeasurement ||
+      !pageState.sweepSent ||
+      pageState.recordingStartedReported ||
+      pageState.shutdown) {
+    throw pageFailure("unexpected-recording-started");
+  }
+  macMeasurement.acceptRecordingStarted(message.recordingStarted);
+  const fresh = await confirmedDirectPair(abortController.signal);
+  if (!pairIsDirect(fresh) || !pairingLive() || !channelOpen()) {
+    throw pageFailure("recording-started-without-pair");
+  }
+  pageState.recordingStartedReported = true;
+  try {
+    window.webkit?.messageHandlers?.qrFixtureTimeline?.postMessage({
+      name: "recording-started-token",
+      wallAt: Date.now(),
+      token: message.recordingStarted.token
+    });
+  } catch {
+  }
+  postNative({
+    type: "recording-started",
+    measurementId: bootstrap.measurementId,
+    token: message.recordingStarted.token,
+    exp: message.recordingStarted.exp,
+    generation: bootstrap.generation
+  });
+  setStatus("Recording started");
+  pushEvent("recording-started-reported");
+}
+
+async function handleComplete(message) {
+  if (!macMeasurement || pageState.resultSent || pageState.shutdown) {
+    throw pageFailure("unexpected-complete");
+  }
+  const result = await macMeasurement.finish(message.complete);
+  if (pageState.shutdown) return;
+  const fresh = await confirmedDirectPair(abortController.signal);
+  if (!pairIsDirect(fresh) ||
+      !pairingLive() ||
+      !channelOpen() ||
+      Date.now() >= macMeasurement.expiresAt) {
+    throw pageFailure("finish-without-pair");
+  }
+  const payload = {
+    type: "result",
+    measurementId: bootstrap.measurementId,
+    sampleRate: result.sampleRate,
+    sha256: result.sha256,
+    wavBase64: bytesToBase64(result.wav)
+  };
+  pageState.resultSent = true;
+  pageState.phase = "completed";
+  postNative(payload);
+  sendJSON(channel, {
+    type: "stage3b2-control",
+    action: "done",
+    measurementId: bootstrap.measurementId
+  });
+  setStatus("Measurement sent");
+  pushEvent("result-posted");
+  shutdown("completed", "completed");
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x1000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+async function handleControl(message) {
+  if (!isPlainObject(message) || typeof message.type !== "string") {
+    throw pageFailure("invalid-message");
+  }
+  if (message.type === "stage3b2-control") {
+    if (message.action === "ready") {
+      await handleReadyControl(message);
+      return;
+    }
+    if (message.action === "recording-started") {
+      await handleRecordingStarted(message);
+      return;
+    }
+    if (message.action === "complete") {
+      await handleComplete(message);
+      return;
+    }
+    if (message.action === "error") {
+      throw pageFailure(message.code || "peer-error");
+    }
+    throw pageFailure("unexpected-control");
+  }
+  if (message.type === "phone-open") {
+    if (pageState.phoneOpen || pageState.shutdown) throw pageFailure("duplicate-phone-open");
+    if (!pairIsDirect(message.stats)) throw pageFailure("phone-not-direct");
+    pageState.phoneOpen = true;
+    setStatus("Phone connected");
+    pushEvent("phone-open");
+    return;
+  }
+  if (message.type === "phone-ready") {
+    await requestMeasurementGrant();
+    return;
+  }
+  throw pageFailure("unexpected-message");
+}
+
+async function handleBinary(data) {
+  if (pageState.shutdown || pageState.resultSent) return;
+  if (!macMeasurement || !pairingLive() || !channelOpen()) {
+    throw pageFailure("unexpected-block");
+  }
+  const bytes = data instanceof ArrayBuffer
+    ? new Uint8Array(data)
+    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  const ack = macMeasurement.acceptBlock(bytes);
+  if (!sendJSON(channel, {type: "stage3b2-control", action: "ack", ack})) {
+    throw pageFailure("channel-closed");
+  }
+  pushEvent("block-ack");
+}
+
+function handleChannelData(data) {
+  pageState.messageQueue = pageState.messageQueue.then(async () => {
+    if (pageState.shutdown) return;
+    if (typeof data === "string") {
+      let message;
+      try {
+        message = JSON.parse(data);
+      } catch {
+        throw pageFailure("invalid-json");
+      }
+      await handleControl(message);
+      return;
+    }
+    await handleBinary(data);
+  }).catch(error => {
+    failPage(error);
+  });
+}
+
+function failPage(error) {
+  if (pageState.shutdown) return;
+  const code = safeCode(error?.code || error?.message || "error");
+  pageState.error = code;
+  markErrorState();
+  setStatus("Measurement could not continue (" + code + ").");
+  pushEvent("failure:" + code);
+  if (pageState.resultSent) {
+    shutdown("completed", code);
+    return;
+  }
+  const mode = pageState.phoneReadyReported ? "transport-lost" : "page-error";
+  shutdown(mode, code);
+}
+
+function shutdown(mode, code) {
+  if (pageState.shutdown) return;
+  pageState.shutdown = true;
+  if (pageState.phase !== "completed") pageState.phase = "closed";
+  if (code && code !== "completed") pageState.error = safeCode(code);
+  clearTimeout(expiryTimer);
+  expiryTimer = null;
+  abortController.abort();
+  if (mode !== "completed" && channelOpen()) {
+    try {
+      sendJSON(channel, {type: "stage3b2-control", action: "error", code: safeCode(code)});
+    } catch {
+    }
+  }
+  try {
+    macMeasurement?.close();
+  } catch {
+  }
+  try {
+    pairing?.close(code || "closed");
+  } catch {
+  }
+  try {
+    relay?.stop();
+  } catch {
+  }
+  macMeasurement = null;
+  pairing = null;
+  relay = null;
+  if (channel) {
+    channel.onopen = null;
+    channel.onmessage = null;
+    channel.onclose = null;
+    try {
+      channel.close();
+    } catch {
+    }
+  }
+  channel = null;
+  if (pc) {
+    pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
+    try {
+      pc.close();
+    } catch {
+    }
+  }
+  pc = null;
+  if (mode === "close") {
+    postNative({type: "close"});
+  } else if (mode === "transport-lost") {
+    postNative({type: "transport-lost"});
+  } else if (mode === "page-error") {
+    postNative({
+      type: "page-error",
+      code: safeCode(code),
+      generation: bootstrap?.generation
+    });
+  }
+}
+
+function armExpiry() {
+  clearTimeout(expiryTimer);
+  const remaining = bootstrap.expiresAt - Date.now();
+  if (remaining <= 0) {
+    failPage(pageFailure("expired"));
+    return;
+  }
+  expiryTimer = setTimeout(() => {
+    if (pageState.resultSent || pageState.shutdown) return;
+    failPage(pageFailure("expired"));
+  }, Math.max(1, remaining));
+}
+
+async function resolveOfferMdnsCandidates(sdp) {
+  const resolver = window.webkit?.messageHandlers?.systemeqQRResolve;
+  if (!resolver || typeof resolver.postMessage !== "function" || typeof sdp !== "string") {
+    return sdp;
+  }
+  const hosts = [];
+  const seen = new Set();
+  for (const line of sdp.split(/\r?\n/)) {
+    if (!line.startsWith("a=candidate:")) continue;
+    const address = line.slice("a=candidate:".length).trim().split(/\s+/)[4] || "";
+    if (address.endsWith(".local") && !seen.has(address)) {
+      seen.add(address);
+      hosts.push(address);
+      if (hosts.length >= 16) break;
+    }
+  }
+  if (hosts.length === 0) return sdp;
+  const resolved = await withTimeout(resolver.postMessage({hosts}), 2000, "resolve-timeout");
+  if (!resolved || typeof resolved !== "object") return sdp;
+  return sdp.split(/\r?\n/).map(line => {
+    if (!line.startsWith("a=candidate:")) return line;
+    const prefix = "a=candidate:";
+    const fields = line.slice(prefix.length).trim().split(/\s+/);
+    const address = fields[4] || "";
+    const replacement = typeof resolved[address] === "string" ? resolved[address] : "";
+    if (!replacement) return line;
+    fields[4] = replacement;
+    return prefix + fields.join(" ");
+  }).join("\r\n");
+}
+
+async function run() {
+  bootstrap = window.__systemeqQRBootstrap;
+  if (!validBootstrap(bootstrap) || !nativeHandler) {
+    shutdown("close", "invalid-bootstrap");
+    return;
+  }
+  pageState.bootstrap = bootstrap;
+  measurementRegistry = createMeasurementRegistry();
+  postNative({
+    type: "bridge-ready",
+    pairingId: bootstrap.pairingId,
+    measurementId: bootstrap.measurementId,
+    generation: bootstrap.generation,
+    expiresAt: bootstrap.expiresAt
+  });
+  pushEvent("bridge-ready");
+  armExpiry();
+  setStatus("Preparing a temporary pairing link...");
+
+  const remaining = bootstrap.expiresAt - Date.now();
+  if (remaining < 1000) throw pageFailure("expired");
+  const invitation = await createInvitation({ttlMs: Math.min(remaining, 600000)});
+  const linkExpiresAt = Math.min(invitation.expiresAt, bootstrap.expiresAt);
+  const phonePage = new URL(bootstrap.phonePageURL);
+  const trusted = validateConfig({
+    pageUrl: bootstrap.phonePageURL,
+    pageOrigin: phonePage.origin,
+    relayOrigin: bootstrap.relayOrigin
+  });
+  const qrLink = encodeQrLink(trusted, {
+    relaySessionId: bootstrap.relaySessionId,
+    phoneBearer: bootstrap.phoneBearer,
+    pairingQrPayload: invitation.qrPayload,
+    expiresAt: linkExpiresAt,
+    sampleRate: bootstrap.sampleRate
+  });
+  postNative({
+    type: "pairing-ready",
+    qrLink,
+    expiresAt: linkExpiresAt,
+    generation: bootstrap.generation
+  });
+  pushEvent("pairing-ready");
+  setStatus("Waiting for the phone...");
+
+  pairing = await SecurePairing.fromQR({role: ROLES.MAC, qrPayload: invitation.qrPayload});
+  relay = createRelayClient({
+    relayOrigin: bootstrap.relayOrigin,
+    sessionId: bootstrap.relaySessionId,
+    bearer: bootstrap.macBearer,
+    role: ROLES.MAC,
+    signal: abortController.signal
+  });
+  const mailbox = await withTimeout(relay.read(0), 15000, "relay-readiness-timeout");
+  if (!mailbox || !Array.isArray(mailbox.messages) || mailbox.messages.length !== 0) {
+    throw pageFailure("unexpected-mailbox");
+  }
+  pushEvent("relay-ready");
+  pc = new RTCPeerConnection({iceServers: []});
+  channel = pc.createDataChannel("stage3b2", {ordered: true});
+  channel.binaryType = "arraybuffer";
+  channel.bufferedAmountLowThreshold = 16384;
+  channel.onopen = () => {
+    if (pageState.shutdown) return;
+    pageState.channelOpen = true;
+    pushEvent("channel-open");
+    reportTransport().catch(failPage);
+  };
+  channel.onmessage = event => {
+    handleChannelData(event.data);
+  };
+  channel.onclose = () => {
+    if (pageState.resultSent || pageState.shutdown) return;
+    failPage(pageFailure("channel-closed"));
+  };
+  pc.onconnectionstatechange = () => {
+    if (pageState.resultSent || pageState.shutdown) return;
+    if (["failed", "closed"].includes(pc.connectionState)) {
+      failPage(pageFailure("path-lost"));
+    }
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (pageState.resultSent || pageState.shutdown) return;
+    if (["failed", "closed"].includes(pc.iceConnectionState)) {
+      failPage(pageFailure("path-lost"));
+    }
+  };
+
+  const offer = await withTimeout(pc.createOffer(), 10000, "offer-timeout");
+  pushEvent("offer-created");
+  if (abortController.signal.aborted) throw abortError();
+  await withTimeout(pc.setLocalDescription(offer), 10000, "local-description-timeout");
+  pushEvent("local-description");
+  if (abortController.signal.aborted) throw abortError();
+  await withTimeout(waitForGathering(pc, 15000, abortController.signal), 16000, "ice-gathering-timeout");
+  pushEvent("gathering-complete");
+  if (!pc.localDescription || typeof pc.localDescription.sdp !== "string") {
+    throw pageFailure("missing-local-description");
+  }
+  let offerSdp = pc.localDescription.sdp;
+  try {
+    offerSdp = await resolveOfferMdnsCandidates(offerSdp);
+  } catch {
+  }
+  const offerEnvelope = await withTimeout(pairing.sealOffer(offerSdp), 15000, "seal-timeout");
+  pushEvent("offer-sealed");
+  if (abortController.signal.aborted) throw abortError();
+  await withTimeout(relay.send(offerEnvelope), 15000, "relay-send-timeout");
+  pushEvent("offer-sent");
+  if (abortController.signal.aborted) throw abortError();
+  const answerEnvelope = await waitForEnvelope(relay, "answer", 0, 200, abortController.signal);
+  const answerView = await withTimeout(pairing.acceptAnswer(answerEnvelope), 15000, "answer-auth-timeout");
+  if (abortController.signal.aborted) throw abortError();
+  await withTimeout(pc.setRemoteDescription({type: "answer", sdp: answerView.sdp}), 15000, "remote-description-timeout");
+  pushEvent("remote-description");
+  if (abortController.signal.aborted) throw abortError();
+  await withTimeout(waitForChannel(channel, 30000, abortController.signal), 31000, "channel-timeout");
+  pushEvent("channel-ready");
+  if (abortController.signal.aborted) throw abortError();
+  setStatus("Phone connected");
+}
+
+run().catch(error => {
+  failPage(error);
+});
+})();
+</script>
+</body>
+</html>

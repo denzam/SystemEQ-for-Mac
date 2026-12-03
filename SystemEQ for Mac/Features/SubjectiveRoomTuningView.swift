@@ -39,8 +39,10 @@ struct SubjectiveRoomTuningView: View {
     @State private var abComparisonProfile: CalibrationProfile?
     @State private var abComparisonID: UUID?
     @StateObject private var phoneServer = PhoneMicCalibrationServer()
+    @StateObject private var qrCalibration = QRCalibrationSessionController()
     @ObservedObject private var featureRegistry = FeatureRegistry.shared
     @State private var isSpeakersOutput: Bool = true
+    @State private var showQRResult = false
 
     enum TuningTab: String, CaseIterable, FeatureTab, Identifiable {
         case tuning = "Tuning"
@@ -96,6 +98,12 @@ struct SubjectiveRoomTuningView: View {
             stopABComparison()
             sineSweep.stopSweep()
             phoneServer.stop()
+            Task { await qrCalibration.resetForFeatureOff() }
+        }
+        .onChange(of: featureRegistry.isEnabled(.qrCalibrationSession)) { enabled in
+            if !enabled {
+                Task { await qrCalibration.resetForFeatureOff() }
+            }
         }
         .onChange(of: calibration.activeProfile) { _ in
             if isComparing, calibration.activeProfile != abComparisonProfile {
@@ -184,6 +192,10 @@ struct SubjectiveRoomTuningView: View {
                 phoneMicCalibrationCard
             }
 
+            if featureRegistry.isEnabled(.qrCalibrationSession) {
+                qrCalibrationSessionCard
+            }
+
             // Manual frequency testing
             manualSection
 
@@ -258,17 +270,33 @@ struct SubjectiveRoomTuningView: View {
                             .cornerRadius(10)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let httpsURL = phoneServer.httpsURLString {
-                            Text(httpsURL)
-                                .font(.system(.callout, design: .monospaced))
-                                .textSelection(.enabled)
-                        }
-                        if let httpURL = phoneServer.httpSetupURLString {
-                            Text(String(format: localization.localized(.phoneMicCASetupURL), httpURL))
-                                .font(AppTypography.label)
-                                .foregroundColor(.secondary)
-                                .textSelection(.enabled)
+                    if let profileURL = phoneServer.certificateProfileURL {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(String(
+                                format: localization.localized(.phoneMicCASetupURL),
+                                profileURL.deletingPathExtension().lastPathComponent
+                            ))
+                            .font(AppTypography.label)
+                            .foregroundColor(.secondary)
+                            if let airDrop = NSSharingService(named: .sendViaAirDrop),
+                               airDrop.canPerform(withItems: [profileURL]) {
+                                Button {
+                                    guard phoneServer.certificateProfileURL == profileURL else { return }
+                                    if airDrop.canPerform(withItems: [profileURL]) {
+                                        airDrop.perform(withItems: [profileURL])
+                                    } else {
+                                        NSWorkspace.shared.activateFileViewerSelecting([profileURL])
+                                    }
+                                } label: {
+                                    Label(airDrop.title, systemImage: "airdrop")
+                                }
+                            }
+                            Button {
+                                guard phoneServer.certificateProfileURL == profileURL else { return }
+                                NSWorkspace.shared.activateFileViewerSelecting([profileURL])
+                            } label: {
+                                Label(localization.localized(.revealDiagnostics), systemImage: "folder")
+                            }
                         }
                     }
                 }
@@ -277,6 +305,125 @@ struct SubjectiveRoomTuningView: View {
         }
         .padding(16)
         .viceNeonCard(cornerRadius: 10)
+    }
+
+    // MARK: - QR Calibration Session Card
+
+    private var qrCalibrationSessionCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(localization.localized(.qrCalibrationTitle), systemImage: "qrcode")
+                .font(.headline)
+
+            Text(localization.localized(.qrCalibrationDesc))
+                .font(AppTypography.label)
+                .foregroundColor(.secondary)
+
+            HStack(spacing: 12) {
+                Button {
+                    Task {
+                        if qrCalibration.isActive {
+                            await qrCalibration.stop()
+                        } else {
+                            await qrCalibration.start()
+                        }
+                    }
+                } label: {
+                    Label(
+                        localization.localized(qrCalibration.isActive ? .qrCalibrationStop : .qrCalibrationOpen),
+                        systemImage: qrCalibration.isActive ? "stop.circle.fill" : "qrcode"
+                    )
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button {
+                    Task { await qrCalibration.allowTestSignal() }
+                } label: {
+                    Label(localization.localized(.qrCalibrationAllowSignal), systemImage: "waveform")
+                }
+                .buttonStyle(.bordered)
+                .disabled(!qrCalibration.canAllowTestSignal)
+
+                Text(qrCalibrationStatusText)
+                    .font(AppTypography.label)
+                    .foregroundColor(qrCalibrationStatusColor)
+            }
+
+            if let image = qrCalibration.qrImage {
+                HStack(alignment: .center, spacing: 16) {
+                    Image(nsImage: image)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 140, height: 140)
+                        .padding(8)
+                        .background(Color.white)
+                        .cornerRadius(10)
+                    Text(localization.localized(.qrCalibrationScanHint))
+                        .font(AppTypography.label)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            if qrCalibration.result != nil {
+                Button {
+                    showQRResult.toggle()
+                } label: {
+                    Label(
+                        localization.localized(showQRResult ? .qrCalibrationHideResult : .qrCalibrationShowResult),
+                        systemImage: showQRResult ? "chevron.up" : "chevron.down"
+                    )
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if showQRResult, let result = qrCalibration.result {
+                Text(String(
+                    format: localization.localized(.qrCalibrationResultFormat),
+                    result.sampleRate,
+                    result.bandsHz.count
+                ))
+                .font(AppTypography.label)
+                .foregroundColor(.secondary)
+            }
+        }
+        .padding(16)
+        .viceNeonCard(cornerRadius: 10)
+    }
+
+    private var qrCalibrationStatusText: String {
+        switch qrCalibration.state {
+        case .idle:
+            localization.localized(.qrCalibrationStatusIdle)
+        case .preparing:
+            localization.localized(.qrCalibrationStatusPreparing)
+        case .waitingForPhone:
+            localization.localized(.qrCalibrationStatusWaiting)
+        case .phoneConnected:
+            localization.localized(.qrCalibrationStatusPhoneConnected)
+        case .awaitingSweepPermission:
+            localization.localized(.qrCalibrationStatusReady)
+        case .awaitingSweepStart,
+             .sweeping:
+            localization.localized(.qrCalibrationStatusRecording)
+        case .completed:
+            localization.localized(.qrCalibrationStatusCompleted)
+        case .failed:
+            localization.localized(.qrCalibrationStatusError)
+        case .cancelled:
+            localization.localized(.qrCalibrationStatusCancelled)
+        }
+    }
+
+    private var qrCalibrationStatusColor: Color {
+        switch qrCalibration.state {
+        case .failed:
+            .red
+        case .completed:
+            .green
+        case .cancelled:
+            .secondary
+        default:
+            .secondary
+        }
     }
 
     // MARK: - Workflow Info Card

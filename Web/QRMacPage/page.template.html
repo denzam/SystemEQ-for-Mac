@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{SCRIPT_HASH}}'; style-src 'sha256-{{STYLE_HASH}}'; img-src data:; connect-src __SYSTEMEQ_RELAY_ORIGIN__; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- {{PROVENANCE}} -->
+<title>SystemEQ Room Measurement</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<main id="qr-panel" class="qr-panel" data-state="starting">
+  <div class="qr-mark" aria-hidden="true">EQ</div>
+  <h1>Room measurement</h1>
+  <p id="status" role="status" aria-live="polite">Starting…</p>
+  <p class="hint">Keep this window open until the measurement finishes.</p>
+</main>
+<script>{{SCRIPT}}</script>
+</body>
+</html>
