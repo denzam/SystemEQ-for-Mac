@@ -7,7 +7,7 @@
 
 import Foundation
 
-public enum PhoneMicMeasurementError: LocalizedError, Equatable {
+nonisolated public enum PhoneMicMeasurementError: LocalizedError, Equatable {
     case invalidWAV(String)
     case tooShort
     case nonFiniteSamples
@@ -97,7 +97,7 @@ public struct PhoneMicAverageResult: Codable, Equatable, Sendable {
     }
 }
 
-public enum PhoneMicRoomAnalyzer {
+nonisolated public enum PhoneMicRoomAnalyzer {
     public static let defaultSampleRate = 48000
     public static let preambleToneHz = 1000.0
     public static let preambleDurationS = 0.06
@@ -204,7 +204,8 @@ public enum PhoneMicRoomAnalyzer {
 
     // MARK: - WAV Decoding & Analysis
 
-    public static func decodeWAV(_ data: Data) throws -> (sampleRate: Int, samples: [Double]) {
+    public static func decodeWAV(_ input: Data) throws -> (sampleRate: Int, samples: [Double]) {
+        let data = input.startIndex == 0 ? input : Data(input)
         guard data.count >= 44 else {
             throw PhoneMicMeasurementError.invalidWAV("WAV payload is too short.")
         }

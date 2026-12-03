@@ -169,12 +169,52 @@ struct RoutingView: View {
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .foregroundColor(.primary)
+            if #available(macOS 14.4, *), audioRouter.backendPreference != .blackHole {
+                nativeBufferControls
+            }
         }
         .multilineTextAlignment(.center)
         .padding(AppSpacing.xl)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
+    }
+
+    private var nativeBufferControls: some View {
+        let active = audioRouter.isRoutingActive && core.isRunning && audioRouter.activeBackend == .native
+            ? audioRouter.nativeBufferApplication
+            : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            Picker(localization.localized(.nativeBufferSize), selection: Binding(
+                get: { audioRouter.nativeBufferPreference },
+                set: { audioRouter.setNativeBufferPreference($0) }
+            )) {
+                ForEach(NativeBufferPreference.allCases, id: \.self) { preference in
+                    Text(preference.requestedFrames.map(String.init) ?? localization.localized(.audioBackendAutomatic))
+                        .tag(preference)
+                }
+            }
+            .pickerStyle(.menu)
+
+            if let active {
+                Text(active.frames > 0
+                    ? localization.localizedString(for: .nativeBufferActual, Int(active.frames))
+                    : localization.localized(.nativeBufferUnknown))
+                    .font(AppTypography.bodySmall)
+                    .foregroundColor(.secondary)
+            }
+
+            if (active?.preference ?? .automatic) != audioRouter.nativeBufferPreference {
+                Text(localization.localized(.nativeBufferNextStart))
+                    .font(AppTypography.bodySmall)
+                    .foregroundColor(.secondary)
+            } else if let active, let requested = active.preference.requestedFrames,
+                      active.frames > 0, active.frames != requested {
+                Text(localization.localized(.nativeBufferDifferentSize))
+                    .font(AppTypography.bodySmall)
+                    .foregroundColor(.secondary)
+            }
+        }
     }
 
     private var activeBackendKey: LocalizedString {

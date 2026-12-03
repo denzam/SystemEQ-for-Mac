@@ -757,6 +757,8 @@ public final class AudioRouter: ObservableObject {
     @Published public var statusMessage: String = "Checking devices..."
     @Published public var isRoutingActive: Bool = false
     @Published private(set) var activeBackend: ActiveAudioRoutingBackend = .none
+    @Published private(set) var nativeBufferPreference = NativeBufferPreference.load(from: .standard)
+    @Published private(set) var nativeBufferApplication: NativeBufferApplication?
     @Published private(set) var backendPreference: AudioRoutingBackendPreference = {
         let rawValue = UserDefaults.standard.string(forKey: AudioRouter.backendPreferenceKey)
         return rawValue.flatMap(AudioRoutingBackendPreference.init(rawValue:)) ?? .automatic
@@ -857,6 +859,12 @@ public final class AudioRouter: ObservableObject {
         }
         .removeDuplicates()
         .assign(to: &$isRoutingActive)
+    }
+
+    func setNativeBufferPreference(_ preference: NativeBufferPreference) {
+        guard !isTestHost, preference != nativeBufferPreference else { return }
+        preference.save(to: .standard)
+        nativeBufferPreference = preference
     }
 
     func setBackendPreference(_ preference: AudioRoutingBackendPreference) {
@@ -1550,7 +1558,8 @@ public final class AudioRouter: ObservableObject {
             needsSoftwareVolume: NativeVolumeControl.needsSoftwareVolume(output.id),
             transferredVolume: transferredVolume
         )
-        let nativeEngine = ProcessTapEngine(initialOutputVolumeGain: initialGain)
+        let bufferPreference = nativeBufferPreference
+        let nativeEngine = ProcessTapEngine(initialOutputVolumeGain: initialGain, bufferPreference: bufferPreference)
         nativeEngine.onSampleRateChange = { [weak self] in
             self?.enableEQRouting(forceRestart: true, reason: .sampleRateChanged)
         }
@@ -1564,6 +1573,10 @@ public final class AudioRouter: ObservableObject {
         }) {
         case let .success(info):
             processTapEngineStorage = nativeEngine
+            nativeBufferApplication = NativeBufferApplication(
+                preference: bufferPreference,
+                frames: info.runningBufferFrames
+            )
             activeBackend = .native
             activeInputUID = nil
             activeOutputUID = output.uid
@@ -1577,6 +1590,7 @@ public final class AudioRouter: ObservableObject {
                 details: [
                     "backend": "native",
                     "bufferFrames": "\(info.bufferFrames)",
+                    "bufferPreference": "\(bufferPreference.rawValue)",
                     "outputKind": diagnosticDeviceKind(output),
                     "sampleRateHz": String(format: "%.0f", info.sampleRate)
                 ]
@@ -1586,6 +1600,7 @@ public final class AudioRouter: ObservableObject {
         case let .failure(error):
             volume.stop()
             processTapEngineStorage = nil
+            nativeBufferApplication = nil
             CoreAudioEngine.shared.stop()
             guard !CoreAudioEngine.shared.isRunning else {
                 DiagnosticEventStore.shared.record("routing.enable.failed", details: ["reason": "engineStop"])
@@ -1788,6 +1803,7 @@ public final class AudioRouter: ObservableObject {
         removeBlackHoleVolumeListeners()
         NativeVolumeControl.shared.stop()
         processTapEngineStorage = nil
+        nativeBufferApplication = nil
         if previousBackend == .blackHole, restoreSystemOutput {
             restoreOriginalSystemOutputDevice()
         }
@@ -1929,6 +1945,7 @@ public final class AudioRouter: ObservableObject {
             nativeEngine.stop()
         }
         processTapEngineStorage = nil
+        nativeBufferApplication = nil
         activeInputUID = nil
         activeOutputUID = nil
         activeBackend = .none
@@ -2947,6 +2964,7 @@ public final class AudioRouter: ObservableObject {
             nativeEngine.stop()
         }
         processTapEngineStorage = nil
+        nativeBufferApplication = nil
         CoreAudioEngine.shared.stop()
         guard !CoreAudioEngine.shared.isRunning else {
             DiagnosticEventStore.shared.record("routing.sleep.failed", details: ["reason": "engineStop"])

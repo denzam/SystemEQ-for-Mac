@@ -187,6 +187,103 @@ final class BufferSizeNegotiationTests: XCTestCase {
     }
 }
 
+final class NativeBufferPreferenceTests: XCTestCase {
+    func testSelectionRoundTripsAndInvalidSettingsUseAutomatic() throws {
+        let name = "NativeBufferPreferenceTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        XCTAssertEqual(NativeBufferPreference.load(from: defaults), .automatic)
+        XCTAssertEqual(
+            NativeBufferPreference.allCases.compactMap(\.requestedFrames),
+            [8, 16, 32, 64, 128, 256, 512, 1024]
+        )
+        for preference in NativeBufferPreference.allCases {
+            preference.save(to: defaults)
+            let reopened = try XCTUnwrap(UserDefaults(suiteName: name))
+            XCTAssertEqual(NativeBufferPreference.load(from: reopened), preference)
+        }
+
+        for value: Any in [4, 12, 2048, -8, 64.5, "64"] {
+            defaults.set(value, forKey: NativeBufferPreference.defaultsKey)
+            XCTAssertEqual(NativeBufferPreference.load(from: defaults), .automatic)
+        }
+    }
+
+    func testAutomaticOnlyRequests128ForLargerKnownBuffers() {
+        for (original, expected): (UInt32, [UInt32]) in [(0, []), (64, []), (128, []), (256, [128])] {
+            var requests: [UInt32] = []
+            NativeBufferPreference.automatic.configure(
+                originalFrames: original,
+                request: { requests.append($0) },
+                read: { XCTFail("Automatic must keep the existing readback order"); return 0 }
+            )
+            XCTAssertEqual(requests, expected)
+        }
+    }
+
+    func testAutomaticExperimentTries64WithFallbackAndRespectsManualSelection() {
+        for (preference, original, observed, expected): (NativeBufferPreference, UInt32, UInt32, [UInt32]) in [
+            (.automatic, 256, 64, [64]),
+            (.automatic, 256, 256, [64, 128]),
+            (.automatic, 256, 0, [64, 128]),
+            (.automatic, 64, 64, []),
+            (.frames512, 64, 512, [512])
+        ] {
+            var requests: [UInt32] = []
+            preference.configure(
+                originalFrames: original,
+                prefer64InAutomaticMode: true,
+                request: { requests.append($0) },
+                read: { observed }
+            )
+            XCTAssertEqual(requests, expected)
+        }
+    }
+
+    func testManualBufferCanIncreaseOrDecreaseAndSkipsRedundantRequests() throws {
+        for preference in NativeBufferPreference.allCases.dropFirst() {
+            let target = try XCTUnwrap(preference.requestedFrames)
+            var requests: [UInt32] = []
+            preference.configure(originalFrames: target, request: { requests.append($0) }, read: { target })
+            XCTAssertTrue(requests.isEmpty)
+            let original: UInt32 = target < 128 ? 128 : 64
+            preference.configure(originalFrames: original, request: { requests.append($0) }, read: { target })
+            XCTAssertEqual(requests, [target])
+        }
+    }
+
+    @MainActor
+    func testStartupDistinguishesUnavailableLiveReadbackFromNominalSize() throws {
+        guard #available(macOS 14.4, *) else { throw XCTSkip("Native requires macOS 14.4") }
+        let unavailable = ProcessTapEngine.StartInfo(
+            sampleRate: 48000,
+            nominalBufferFrames: 128,
+            runningBufferFrames: 0
+        )
+        XCTAssertEqual(unavailable.bufferFrames, 128)
+        XCTAssertEqual(unavailable.runningBufferFrames, 0)
+
+        let confirmed = ProcessTapEngine.StartInfo(sampleRate: 48000, nominalBufferFrames: 128, runningBufferFrames: 64)
+        XCTAssertEqual(confirmed.bufferFrames, 64)
+        XCTAssertEqual(confirmed.runningBufferFrames, 64)
+    }
+
+    func testUnsupportedOrUnreadableManualBufferFallsBackWithoutRepeating128() {
+        for (preference, original, observed, expected): (NativeBufferPreference, UInt32, UInt32, [UInt32]) in [
+            (.frames8, 512, 512, [8, 128]),
+            (.frames16, 256, 0, [16, 128]),
+            (.frames32, 512, 96, [32]),
+            (.frames128, 512, 512, [128]),
+            (.frames1024, 128, 128, [1024])
+        ] {
+            var requests: [UInt32] = []
+            preference.configure(originalFrames: original, request: { requests.append($0) }, read: { observed })
+            XCTAssertEqual(requests, expected)
+        }
+    }
+}
+
 final class SampleRateNegotiationTests: XCTestCase {
     func testAsynchronousHardwareChangeMustSettleBeforeSuccess() {
         var output = 96000.0

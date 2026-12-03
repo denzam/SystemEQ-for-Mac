@@ -2,10 +2,6 @@
 //  PhoneMicCalibrationServer.swift
 //  SystemEQ for Mac
 //
-//  Self-contained native Swift HTTP/HTTPS server, Root CA manager, QR generator,
-//  and AVAudioPlayer playback for phone-mic room calibration.
-//
-
 import AppKit
 import AVFoundation
 import Combine
@@ -21,38 +17,50 @@ public final class PhoneMicCalibrationServer: ObservableObject {
     @Published public private(set) var phoneConnected = false
     @Published public private(set) var measurementCount = 0
     @Published public private(set) var qrImage: NSImage?
-    @Published public private(set) var httpsURLString: String?
-    @Published public private(set) var httpSetupURLString: String?
+    @Published public private(set) var certificateProfileURL: URL?
     @Published public private(set) var latestResult: PhoneMicAnalysisResult?
     @Published public private(set) var averageResult: PhoneMicAverageResult?
     @Published public var statusMessage: String?
     @Published public var hasError = false
 
     private var httpsListener: NWListener?
-    private var httpListener: NWListener?
+    private var profileDirectory: URL?
+    private var sessionToken: String?
+    private var sessionExpiry: DispatchWorkItem?
+    private var connections: [ObjectIdentifier: (connection: NWConnection, deadline: DispatchWorkItem)] = [:]
     private var audioPlayer: AVAudioPlayer?
     private var playWorkItem: DispatchWorkItem?
     private var isPlayingTestTone = false
     private var results: [PhoneMicAnalysisResult] = []
     private var testSignalWAV: Data = .init()
-    private var caDERData: Data = .init()
     private var onMeasurement: ((PhoneMicAverageResult) -> Bool)?
 
-    private static let maxUploadBytes = 20 * 1024 * 1024
+    private static let maxUploadBytes = 4 * 1024 * 1024
+    private static let maxHeaderBytes = 16 * 1024
+    private static let maxConnections = 4
+    private static let connectionTimeout: TimeInterval = 20
+    private static let sessionDuration: TimeInterval = 10 * 60
     private static let preferredHTTPSPort: UInt16 = 8443
-    private static let preferredHTTPPort: UInt16 = 8444
 
     public init() {}
 
     deinit {
         httpsListener?.cancel()
-        httpListener?.cancel()
+        Self.removeProfileDirectory(profileDirectory)
+        playWorkItem?.cancel()
+        sessionExpiry?.cancel()
+        for (connection, deadline) in connections.values {
+            deadline.cancel()
+            connection.cancel()
+        }
     }
 
     // MARK: - Lifecycle
 
     public func start(onMeasurement: @escaping (PhoneMicAverageResult) -> Bool) {
         stop()
+        hasError = false
+        statusMessage = nil
 
         guard FeatureRegistry.shared.isEnabled(.phoneMicCalibration) else {
             hasError = true
@@ -67,19 +75,25 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         }
 
         do {
-            let caFiles = try Self.ensureLocalRootCA()
-            caDERData = try Data(contentsOf: caFiles.caDER)
-            let identity = try Self.createLeafIdentity(
-                lanIP: lanIP,
-                caCert: caFiles.caCertPEM,
-                caKey: caFiles.caKeyPEM
-            )
+            let token = try Self.generateSessionToken()
+            let httpsURL = "https://\(lanIP):\(Self.preferredHTTPSPort)/#\(token)"
+            guard let qr = Self.generateQRImage(for: httpsURL) else {
+                throw NSError(domain: "PhoneMicServer", code: 4, userInfo: [
+                    NSLocalizedDescriptionKey: "Failed to generate the pairing QR code.",
+                ])
+            }
+            let expiry = Date().addingTimeInterval(Self.sessionDuration)
+            let credentials = try Self.makeSessionCredentials(lanIP: lanIP, expiresAt: expiry)
+            let directory = try Self.makePrivateDirectory()
+            profileDirectory = directory
+            let profileURL = directory.appendingPathComponent(credentials.name).appendingPathExtension("mobileconfig")
+            try credentials.profile.write(to: profileURL, options: .atomic)
             testSignalWAV = PhoneMicRoomAnalyzer.encodeWAV(
                 samples: PhoneMicRoomAnalyzer.generateTestSignalSamples()
             )
 
             let tlsOptions = NWProtocolTLS.Options()
-            if let secIdentity = sec_identity_create(identity) {
+            if let secIdentity = sec_identity_create(credentials.identity) {
                 sec_protocol_options_set_local_identity(tlsOptions.securityProtocolOptions, secIdentity)
             } else {
                 throw NSError(domain: "PhoneMicServer", code: 1, userInfo: [
@@ -87,74 +101,53 @@ public final class PhoneMicCalibrationServer: ObservableObject {
                 ])
             }
 
-            let httpsParams = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
-            let httpParams = NWParameters(tls: nil, tcp: NWProtocolTCP.Options())
-
-            let tlsPort = NWEndpoint.Port(rawValue: Self.preferredHTTPSPort) ?? .https
-            let plainPort = NWEndpoint.Port(rawValue: Self.preferredHTTPPort) ?? .http
-
-            let tlsListener = try NWListener(using: httpsParams, on: tlsPort)
-            let plainListener = try NWListener(using: httpParams, on: plainPort)
-
+            let tlsListener = try NWListener(using: Self.listenerParameters(
+                address: lanIP, port: Self.preferredHTTPSPort, tls: tlsOptions
+            ))
             tlsListener.newConnectionHandler = { [weak self] conn in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.handleConnection(conn, isTLS: true)
+                MainActor.assumeIsolated {
+                    guard let self, self.sessionToken == token else {
+                        conn.cancel()
+                        return
                     }
+                    self.handleConnection(conn)
                 }
             }
-            plainListener.newConnectionHandler = { [weak self] conn in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        self?.handleConnection(conn, isTLS: false)
-                    }
-                }
-            }
-
             tlsListener.stateUpdateHandler = { [weak self] state in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        if case let .failed(err) = state {
-                            dlog("❌ Phone mic HTTPS listener failed: \(err)", category: .calibration)
-                            self?.hasError = true
-                            self?.statusMessage = err.localizedDescription
-                            self?.stop()
-                        }
+                MainActor.assumeIsolated {
+                    guard let self, self.sessionToken == token else { return }
+                    switch state {
+                    case .ready:
+                        self.certificateProfileURL = profileURL
+                        self.qrImage = qr
+                        self.statusMessage = LocalizationManager.shared.localized(.phoneMicStatusWaiting)
+                    case let .failed(error),
+                         let .waiting(error):
+                        dlog("❌ Phone mic HTTPS listener unavailable: \(error)", category: .calibration)
+                        self.hasError = true
+                        self.statusMessage = error.localizedDescription
+                        self.stop()
+                    default:
+                        break
                     }
                 }
             }
-            plainListener.stateUpdateHandler = { [weak self] state in
-                if case let .failed(err) = state {
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated {
-                            dlog("⚠️ Phone mic HTTP helper listener failed: \(err)", category: .calibration)
-                            self?.httpSetupURLString = nil
-                        }
-                    }
-                }
-            }
-
-            tlsListener.start(queue: .main)
-            plainListener.start(queue: .main)
-
             httpsListener = tlsListener
-            httpListener = plainListener
+            sessionToken = token
             self.onMeasurement = onMeasurement
-            results.removeAll()
-            latestResult = nil
-            averageResult = nil
-            measurementCount = 0
-            phoneConnected = false
-            hasError = false
-
-            let httpsURL = "https://\(lanIP):\(Self.preferredHTTPSPort)/"
-            let httpURL = "http://\(lanIP):\(Self.preferredHTTPPort)/"
-            httpsURLString = httpsURL
-            httpSetupURLString = httpURL
-            qrImage = Self.generateQRImage(for: httpsURL)
+            resetMeasurements()
             isRunning = true
-            statusMessage = LocalizationManager.shared.localized(.phoneMicStatusWaiting)
-            dlog("📱 Phone mic calibration server started at \(httpsURL)", category: .calibration)
+
+            let expiryWork = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.sessionToken == token else { return }
+                    self.stop()
+                }
+            }
+            sessionExpiry = expiryWork
+            let remaining = max(0, expiry.timeIntervalSinceNow)
+            DispatchQueue.main.asyncAfter(wallDeadline: .now() + remaining, execute: expiryWork)
+            tlsListener.start(queue: .main)
         } catch {
             dlog("❌ Failed to start phone mic calibration server: \(error)", category: .calibration)
             hasError = true
@@ -164,17 +157,32 @@ public final class PhoneMicCalibrationServer: ObservableObject {
     }
 
     public func stop() {
+        sessionToken = nil
+        sessionExpiry?.cancel()
+        sessionExpiry = nil
         playWorkItem?.cancel()
         playWorkItem = nil
         httpsListener?.cancel()
         httpsListener = nil
-        httpListener?.cancel()
-        httpListener = nil
+        certificateProfileURL = nil
+        Self.removeProfileDirectory(profileDirectory)
+        profileDirectory = nil
+        for (connection, deadline) in connections.values {
+            deadline.cancel()
+            connection.cancel()
+        }
+        connections.removeAll()
         audioPlayer?.stop()
         audioPlayer = nil
         isPlayingTestTone = false
         isRunning = false
+        phoneConnected = false
+        qrImage = nil
+        testSignalWAV = .init()
         onMeasurement = nil
+        if !hasError {
+            statusMessage = nil
+        }
     }
 
     public func resetMeasurements() {
@@ -186,109 +194,153 @@ public final class PhoneMicCalibrationServer: ObservableObject {
 
     // MARK: - HTTP Connection Handling
 
-    private func handleConnection(_ connection: NWConnection, isTLS: Bool) {
-        connection.start(queue: .main)
-        receiveHTTPRequest(on: connection, buffer: Data(), isTLS: isTLS)
-    }
-
-    private func receiveHTTPRequest(on connection: NWConnection, buffer: Data, isTLS: Bool) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else {
-                        connection.cancel()
-                        return
-                    }
-                    if let error {
-                        dlog("⚠️ Phone mic socket receive error: \(error)", category: .calibration)
-                        connection.cancel()
-                        return
-                    }
-
-                    var updated = buffer
-                    if let data {
-                        updated.append(data)
-                    }
-
-                    if updated.count > Self.maxUploadBytes + 16384 {
-                        self.sendResponse(
-                            on: connection,
-                            status: "413 Payload Too Large",
-                            contentType: "application/json; charset=utf-8",
-                            body: Data("{\"ok\":false,\"error\":\"Payload exceeds 20 MB limit\"}".utf8)
-                        )
-                        return
-                    }
-
-                    if let headerRange = updated.range(of: Data("\r\n\r\n".utf8)) {
-                        let headerData = updated.subdata(in: 0..<headerRange.lowerBound)
-                        let headerStr = String(data: headerData, encoding: .isoLatin1) ?? ""
-                        guard let contentLength = Self.parseContentLength(from: headerStr),
-                              contentLength <= Self.maxUploadBytes else {
-                            self.sendResponse(
-                                on: connection,
-                                status: "400 Bad Request",
-                                contentType: "application/json; charset=utf-8",
-                                body: Data("{\"ok\":false,\"error\":\"Invalid Content-Length\"}".utf8)
-                            )
-                            return
-                        }
-                        let bodyStart = headerRange.upperBound
-                        let bodyLength = updated.count - bodyStart
-
-                        if bodyLength >= contentLength {
-                            let body = updated.subdata(in: bodyStart..<(bodyStart + contentLength))
-                            self.routeRequest(header: headerStr, body: body, on: connection, isTLS: isTLS)
-                            return
-                        }
-                    }
-
-                    if isComplete {
-                        connection.cancel()
-                    } else {
-                        self.receiveHTTPRequest(on: connection, buffer: updated, isTLS: isTLS)
-                    }
-                }
-            }
-        }
-    }
-
-    private func routeRequest(header: String, body: Data, on connection: NWConnection, isTLS: Bool) {
-        let firstLine = header.components(separatedBy: "\r\n").first ?? ""
-        let parts = firstLine.split(separator: " ")
-        let method = parts.count >= 1 ? String(parts[0]) : "GET"
-        let rawPath = parts.count >= 2 ? String(parts[1]) : "/"
-        let path = rawPath.split(separator: "?").first.map(String.init) ?? "/"
-
-        if !isTLS {
-            if method == "GET", path == "/ca.cer" {
-                sendCertificateResponse(on: connection)
-                return
-            }
-            let targetHTTPS = httpsURLString ?? "https://127.0.0.1:\(Self.preferredHTTPSPort)/"
-            let html = Self.launcherHTML(httpsURL: targetHTTPS)
-            sendResponse(
-                on: connection,
-                status: "200 OK",
-                contentType: "text/html; charset=utf-8",
-                body: Data(html.utf8)
-            )
+    private func handleConnection(_ connection: NWConnection) {
+        guard connections.count < Self.maxConnections else {
+            connection.cancel()
             return
         }
 
+        let id = ObjectIdentifier(connection)
+        let deadline = DispatchWorkItem { [weak self, weak connection] in
+            MainActor.assumeIsolated {
+                guard let connection else { return }
+                self?.closeConnection(connection)
+            }
+        }
+        connections[id] = (connection, deadline)
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            MainActor.assumeIsolated {
+                guard let self, let connection else { return }
+                switch state {
+                case .cancelled,
+                     .failed:
+                    self.closeConnection(connection)
+                default:
+                    break
+                }
+            }
+        }
+        connection.start(queue: .main)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectionTimeout, execute: deadline)
+        receiveHTTPRequest(on: connection, buffer: Data())
+    }
+
+    private func closeConnection(_ connection: NWConnection) {
+        guard let entry = connections.removeValue(forKey: ObjectIdentifier(connection)) else { return }
+        entry.deadline.cancel()
+        connection.stateUpdateHandler = nil
+        connection.cancel()
+    }
+
+    private func receiveHTTPRequest(on connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+            MainActor.assumeIsolated {
+                guard let self, self.connections[ObjectIdentifier(connection)] != nil,
+                      let token = self.sessionToken else { return }
+                if let error {
+                    dlog("⚠️ Phone mic socket receive error: \(error)", category: .calibration)
+                    self.closeConnection(connection)
+                    return
+                }
+
+                var updated = buffer
+                if let data {
+                    updated.append(data)
+                }
+                self.processRequest(updated, on: connection, token: token, isComplete: isComplete)
+            }
+        }
+    }
+
+    private func processRequest(
+        _ request: Data,
+        on connection: NWConnection,
+        token: String,
+        isComplete: Bool
+    ) {
+        guard let boundary = request.range(of: Data("\r\n\r\n".utf8)) else {
+            if request.count > Self.maxHeaderBytes {
+                rejectRequest(
+                    on: connection,
+                    status: "431 Request Header Fields Too Large",
+                    message: "Headers are too large."
+                )
+            } else if isComplete {
+                closeConnection(connection)
+            } else {
+                receiveHTTPRequest(on: connection, buffer: request)
+            }
+            return
+        }
+        guard boundary.upperBound <= Self.maxHeaderBytes else {
+            rejectRequest(
+                on: connection,
+                status: "431 Request Header Fields Too Large",
+                message: "Headers are too large."
+            )
+            return
+        }
+        guard let header = String(bytes: request[..<boundary.lowerBound], encoding: .utf8) else {
+            rejectRequest(on: connection, status: "400 Bad Request", message: "Invalid request headers.")
+            return
+        }
+        let lines = header.components(separatedBy: "\r\n")
+        let parts = lines.first?.split(separator: " ", omittingEmptySubsequences: false) ?? []
+        guard parts.count == 3, !parts[0].isEmpty, parts[1].hasPrefix("/"),
+              parts[2] == "HTTP/1.1" || parts[2] == "HTTP/1.0",
+              let contentLength = Self.parseContentLength(from: lines.dropFirst())
+        else {
+            rejectRequest(on: connection, status: "400 Bad Request", message: "Invalid request headers.")
+            return
+        }
+
+        let method = parts[0]
+        let path = parts[1]
+        if path.hasPrefix("/api/"), !Self.isAuthorized(headers: lines.dropFirst(), token: token) {
+            rejectRequest(on: connection, status: "401 Unauthorized", message: "Scan the current QR code to connect.")
+            return
+        }
+        let maxBody = method == "POST" && path == "/api/upload" ? Self.maxUploadBytes : 0
+        guard contentLength <= maxBody else {
+            rejectRequest(
+                on: connection,
+                status: "413 Payload Too Large",
+                message: "Request body exceeds the allowed size."
+            )
+            return
+        }
+        let bodyLength = request.count - boundary.upperBound
+        if bodyLength == contentLength {
+            routeRequest(
+                method: method,
+                path: path,
+                body: request.subdata(in: boundary.upperBound..<request.count),
+                on: connection
+            )
+        } else if bodyLength > contentLength || isComplete {
+            rejectRequest(on: connection, status: "400 Bad Request", message: "Invalid request body.")
+        } else {
+            receiveHTTPRequest(on: connection, buffer: request)
+        }
+    }
+
+    private func rejectRequest(on connection: NWConnection, status: String, message: String) {
+        sendJSON(on: connection, status: status, object: ["ok": false, "error": message])
+    }
+
+    private func routeRequest(
+        method: Substring,
+        path: Substring,
+        body: Data,
+        on connection: NWConnection
+    ) {
         if method == "GET", path == "/" {
-            phoneConnected = true
             sendResponse(
                 on: connection,
                 status: "200 OK",
                 contentType: "text/html; charset=utf-8",
                 body: Data(Self.phoneHTML.utf8)
             )
-            return
-        }
-
-        if method == "GET", path == "/ca.cer" {
-            sendCertificateResponse(on: connection)
             return
         }
 
@@ -324,6 +376,10 @@ public final class PhoneMicCalibrationServer: ObservableObject {
     }
 
     private func playTestSweep(on connection: NWConnection) {
+        guard let token = sessionToken else {
+            closeConnection(connection)
+            return
+        }
         guard !isPlayingTestTone else {
             sendJSON(on: connection, status: "409 Conflict", object: [
                 "ok": false,
@@ -340,6 +396,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             let duration = player.duration
             guard player.play() else {
                 isPlayingTestTone = false
+                audioPlayer = nil
                 sendJSON(on: connection, status: "500 Internal Server Error", object: [
                     "ok": false,
                     "error": "Failed to start audio playback.",
@@ -350,9 +407,11 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             playWorkItem?.cancel()
             let workItem = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, self.isRunning else { return }
+                    guard let self, self.sessionToken == token else { return }
                     self.isPlayingTestTone = false
                     self.playWorkItem = nil
+                    self.audioPlayer = nil
+                    guard self.connections[ObjectIdentifier(connection)] != nil else { return }
                     self.sendJSON(on: connection, status: "200 OK", object: [
                         "ok": true,
                         "message": "Test signal played.",
@@ -407,20 +466,6 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         }
     }
 
-    private func sendCertificateResponse(on connection: NWConnection) {
-        let headers = "HTTP/1.1 200 OK\r\n"
-            + "Content-Type: application/x-x509-ca-cert\r\n"
-            + "Content-Disposition: attachment; filename=\"SystemEQ-RoomCal-CA.cer\"\r\n"
-            + "Content-Length: \(caDERData.count)\r\n"
-            + "Cache-Control: no-store\r\n"
-            + "Connection: close\r\n\r\n"
-        var payload = Data(headers.utf8)
-        payload.append(caDERData)
-        connection.send(content: payload, completion: .contentProcessed { _ in
-            connection.cancel()
-        })
-    }
-
     private func sendJSON(on connection: NWConnection, status: String, object: [String: Any]) {
         let body = (try? JSONSerialization.data(withJSONObject: object, options: []))
             ?? Data("{\"ok\":false,\"error\":\"Serialization error\"}".utf8)
@@ -432,25 +477,69 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             + "Content-Type: \(contentType)\r\n"
             + "Content-Length: \(body.count)\r\n"
             + "Cache-Control: no-store\r\n"
+            + "Referrer-Policy: no-referrer\r\n"
+            + "Content-Security-Policy: frame-ancestors 'none'; connect-src 'self'\r\n"
             + "Connection: close\r\n\r\n"
         var payload = Data(headers.utf8)
         payload.append(body)
-        connection.send(content: payload, completion: .contentProcessed { _ in
-            connection.cancel()
+        send(payload, on: connection)
+    }
+
+    private func send(_ payload: Data, on connection: NWConnection) {
+        connection.send(content: payload, completion: .contentProcessed { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.closeConnection(connection)
+            }
         })
     }
 
     // MARK: - Static Utilities
 
-    static func parseContentLength(from header: String) -> Int? {
-        for line in header.components(separatedBy: "\r\n") {
-            if line.lowercased().hasPrefix("content-length:") {
-                let raw = line.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)
-                guard let parsed = Int(raw), parsed >= 0 else { return nil }
-                return parsed
+    static func parseContentLength(from headers: ArraySlice<String>) -> Int? {
+        var length: Int?
+        for header in headers {
+            guard let separator = header.firstIndex(of: ":"), separator != header.startIndex,
+                  !header[..<separator].contains(where: \.isWhitespace) else { return nil }
+            switch header[..<separator].lowercased() {
+            case "transfer-encoding":
+                return nil
+            case "content-length":
+                let raw = header[header.index(after: separator)...].trimmingCharacters(in: .whitespaces)
+                guard length == nil, !raw.isEmpty,
+                      raw.utf8.allSatisfy({ (48...57).contains($0) }),
+                      let parsed = Int(raw) else { return nil }
+                length = parsed
+            default:
+                break
             }
         }
-        return 0
+        return length ?? 0
+    }
+
+    static func isAuthorized(headers: ArraySlice<String>, token: String) -> Bool {
+        let prefix = "authorization:"
+        let matches = headers.filter { $0.prefix(prefix.count).lowercased() == prefix }
+        guard matches.count == 1, let header = matches.first else { return false }
+        let value = header.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        let expected = "Bearer \(token)"
+        guard value.utf8.count == expected.utf8.count, !token.isEmpty else { return false }
+        return zip(value.utf8, expected.utf8).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+    }
+
+    static func generateSessionToken() throws -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func listenerParameters(address: String, port: UInt16, tls: NWProtocolTLS.Options?) -> NWParameters {
+        let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        parameters.acceptLocalOnly = true
+        parameters.requiredLocalEndpoint = .hostPort(host: .init(address), port: .init(integerLiteral: port))
+        return parameters
     }
 
     private static func encodeToJSONObject(_ value: some Encodable) throws -> Any {
@@ -468,9 +557,11 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         while let current = ptr {
             let interface = current.pointee
             let flags = Int32(interface.ifa_flags)
-            let isUp = (flags & IFF_UP) != 0
+            let isUp = (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING)
             let isLoopback = (flags & IFF_LOOPBACK) != 0
-            if isUp, !isLoopback, let addr = interface.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) {
+            let name = String(cString: interface.ifa_name)
+            if isUp, !isLoopback, name.hasPrefix("en"), let addr = interface.ifa_addr,
+               addr.pointee.sa_family == UInt8(AF_INET) {
                 var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                 if getnameinfo(
                     addr,
@@ -482,7 +573,6 @@ public final class PhoneMicCalibrationServer: ObservableObject {
                     NI_NUMERICHOST
                 ) == 0 {
                     let ip = String(cString: hostname)
-                    let name = String(cString: interface.ifa_name)
                     if name == "en0" {
                         return ip
                     }
@@ -509,137 +599,137 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         return image
     }
 
-    private static func ensureLocalRootCA() throws -> (caCertPEM: URL, caKeyPEM: URL, caDER: URL) {
-        let appSupport = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        let caDir = appSupport.appendingPathComponent("SystemEQ/MicCalibrationCA", isDirectory: true)
-        try FileManager.default.createDirectory(at: caDir, withIntermediateDirectories: true)
-        try setPermissions(0o700, on: caDir)
-
-        let caCert = caDir.appendingPathComponent("ca_cert.pem")
-        let caKey = caDir.appendingPathComponent("ca_key.pem")
-        let caDER = caDir.appendingPathComponent("ca_cert.der")
-
-        if !FileManager.default.fileExists(atPath: caCert.path) || !FileManager.default.fileExists(atPath: caKey.path) {
-            let extPath = caDir.appendingPathComponent("ca_ext.cnf")
-            try """
-            [req]
-            distinguished_name = req_distinguished_name
-            x509_extensions = v3_ca
-            prompt = no
-            [req_distinguished_name]
-            CN = SystemEQ Local Room Calibration CA
-            [v3_ca]
-            basicConstraints = critical,CA:TRUE
-            keyUsage = critical,keyCertSign,cRLSign
-            subjectKeyIdentifier = hash
-            authorityKeyIdentifier = keyid:always,issuer
-            """.write(to: extPath, atomically: true, encoding: .utf8)
-
-            try runOpenSSL([
-                "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                "-keyout", caKey.path, "-out", caCert.path,
-                "-days", "3650", "-config", extPath.path,
+    static func makeSessionCredentials(
+        lanIP: String,
+        expiresAt: Date
+    ) throws -> (identity: SecIdentity, name: String, profile: Data) {
+        guard IPv4Address(lanIP) != nil else {
+            throw NSError(domain: "PhoneMicServer", code: 5, userInfo: [
+                NSLocalizedDescriptionKey: "Invalid calibration network address.",
             ])
         }
 
-        // The CA private key must never be group/world readable, including after upgrades.
-        try setPermissions(0o600, on: caKey)
-        try setPermissions(0o644, on: caCert)
-
-        if !FileManager.default.fileExists(atPath: caDER.path) {
-            try runOpenSSL(["x509", "-in", caCert.path, "-outform", "DER", "-out", caDER.path])
-        }
-
-        return (caCert, caKey, caDER)
+        let directory = try makePrivateDirectory()
+        let credentials = Result { try makeSessionCredentials(in: directory, lanIP: lanIP, expiresAt: expiresAt) }
+        try FileManager.default.removeItem(at: directory)
+        return try credentials.get()
     }
 
-    private static func setPermissions(_ mode: Int, on url: URL) throws {
-        try FileManager.default.setAttributes(
-            [.posixPermissions: NSNumber(value: mode)],
-            ofItemAtPath: url.path
-        )
-    }
-
-    private static func createLeafIdentity(lanIP: String, caCert: URL, caKey: URL) throws -> SecIdentity {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("systemeq_tls_\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        try setPermissions(0o700, on: tmpDir)
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-        let keyPath = tmpDir.appendingPathComponent("server.key")
-        let csrPath = tmpDir.appendingPathComponent("server.csr")
-        let extPath = tmpDir.appendingPathComponent("server_ext.cnf")
-        let crtPath = tmpDir.appendingPathComponent("server.crt")
-        let p12Path = tmpDir.appendingPathComponent("server.p12")
+    private static func makeSessionCredentials(
+        in directory: URL, lanIP: String, expiresAt: Date
+    ) throws -> (identity: SecIdentity, name: String, profile: Data) {
+        let sessionID = UUID()
+        let name = "SystemEQ Room Calibration \(sessionID.uuidString.prefix(8))"
+        let caConfig = directory.appendingPathComponent("ca.cnf")
+        let caKey = directory.appendingPathComponent("ca.key")
+        let caCert = directory.appendingPathComponent("ca.pem")
+        let caDER = directory.appendingPathComponent("ca.cer")
+        let leafConfig = directory.appendingPathComponent("leaf.cnf")
+        let leafKey = directory.appendingPathComponent("leaf.key")
+        let leafKeyDER = directory.appendingPathComponent("leaf-key.der")
+        let leafCSR = directory.appendingPathComponent("leaf.csr")
+        let leafCert = directory.appendingPathComponent("leaf.cer")
 
         try """
-        basicConstraints = CA:FALSE
+        [req]
+        distinguished_name = subject
+        x509_extensions = constraints
+        prompt = no
+        [subject]
+        CN = \(name)
+        [constraints]
+        basicConstraints = critical,CA:TRUE,pathlen:0
+        keyUsage = critical,keyCertSign,cRLSign
+        subjectKeyIdentifier = hash
+        """.write(to: caConfig, atomically: true, encoding: .utf8)
+
+        try """
+        basicConstraints = critical,CA:FALSE
         keyUsage = critical,digitalSignature,keyEncipherment
         extendedKeyUsage = serverAuth
         subjectKeyIdentifier = hash
         authorityKeyIdentifier = keyid,issuer
-        subjectAltName = DNS:localhost,IP:127.0.0.1,IP:\(lanIP)
-        """.write(to: extPath, atomically: true, encoding: .utf8)
+        subjectAltName = IP:\(lanIP)
+        """.write(to: leafConfig, atomically: true, encoding: .utf8)
 
         try runOpenSSL([
-            "req", "-new", "-newkey", "rsa:2048", "-nodes",
-            "-keyout", keyPath.path, "-out", csrPath.path,
+            "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
+            "-keyout", caKey.path, "-out", caCert.path,
+            "-days", "1", "-config", caConfig.path,
+        ])
+        try runOpenSSL([
+            "req", "-new", "-newkey", "rsa:2048", "-nodes", "-sha256",
+            "-keyout", leafKey.path, "-out", leafCSR.path,
             "-subj", "/CN=\(lanIP)",
         ])
-        try setPermissions(0o600, on: keyPath)
-
         try runOpenSSL([
-            "x509", "-req", "-in", csrPath.path,
-            "-CA", caCert.path, "-CAkey", caKey.path, "-CAcreateserial",
-            "-out", crtPath.path, "-days", "30", "-extfile", extPath.path,
+            "x509", "-req", "-in", leafCSR.path, "-CA", caCert.path, "-CAkey", caKey.path,
+            "-set_serial", "0x" + sessionID.uuidString.replacingOccurrences(of: "-", with: ""),
+            "-outform", "DER", "-out", leafCert.path, "-days", "1", "-sha256", "-extfile", leafConfig.path,
         ])
+        try runOpenSSL(["x509", "-in", caCert.path, "-outform", "DER", "-out", caDER.path])
+        try runOpenSSL(["rsa", "-in", leafKey.path, "-outform", "DER", "-out", leafKeyDER.path])
 
-        let passphrase = "systemeq-local"
-        try runOpenSSL([
-            "pkcs12", "-export",
-            "-in", crtPath.path, "-inkey", keyPath.path,
-            "-out", p12Path.path, "-passout", "pass:\(passphrase)",
-        ])
-        try setPermissions(0o600, on: p12Path)
-
-        let p12Data = try Data(contentsOf: p12Path)
-        var items: CFArray?
-        let status = SecPKCS12Import(
-            p12Data as CFData,
-            [kSecImportExportPassphrase as String: passphrase] as CFDictionary,
-            &items
-        )
-        guard status == errSecSuccess else {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
-                NSLocalizedDescriptionKey: "SecPKCS12Import failed (\(status)).",
+        let certificateData = try Data(contentsOf: leafCert)
+        let keyData = try Data(contentsOf: leafKeyDER)
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+        ]
+        guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData),
+              let key = SecKeyCreateWithData(keyData as CFData, attributes as CFDictionary, nil),
+              let identity = SecIdentityCreate(nil, certificate, key)
+        else {
+            throw NSError(domain: "PhoneMicServer", code: 6, userInfo: [
+                NSLocalizedDescriptionKey: "Failed to assemble the temporary TLS identity.",
             ])
         }
-        return try identity(fromPKCS12Items: items)
+
+        let root = try Data(contentsOf: caDER)
+        let identifier = "com.denzam.SystemEQ.room-calibration." + sessionID.uuidString.lowercased()
+        let certificatePayload: [String: Any] = [
+            "PayloadType": "com.apple.security.root",
+            "PayloadVersion": 1,
+            "PayloadIdentifier": identifier + ".root",
+            "PayloadUUID": UUID().uuidString,
+            "PayloadDisplayName": name,
+            "PayloadCertificateFileName": name + ".cer",
+            "PayloadContent": root,
+        ]
+        let profile: [String: Any] = [
+            "PayloadType": "Configuration",
+            "PayloadVersion": 1,
+            "PayloadIdentifier": identifier,
+            "PayloadUUID": sessionID.uuidString,
+            "PayloadDisplayName": name,
+            "PayloadOrganization": "SystemEQ",
+            "PayloadRemovalDisallowed": false,
+            "TargetDeviceType": 1,
+            "RemovalDate": expiresAt,
+            "PayloadContent": [certificatePayload],
+        ]
+        return try (identity, name, PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0))
     }
 
-    nonisolated static func identity(fromPKCS12Items items: CFArray?) throws -> SecIdentity {
-        guard let array = items as? [[String: Any]],
-              let first = array.first,
-              let identityAny = first[kSecImportItemIdentity as String] else {
-            throw NSError(domain: "PhoneMicServer", code: 3, userInfo: [
-                NSLocalizedDescriptionKey: "SecPKCS12Import returned no identity.",
-            ])
+    private static func makePrivateDirectory() throws -> URL {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("systemeq-room-calibration-XXXXXX")
+            .path
+        var template = Array(path.utf8CString)
+        guard mkdtemp(&template) != nil else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
-        let identityRef = identityAny as CFTypeRef
-        guard CFGetTypeID(identityRef) == SecIdentityGetTypeID() else {
-            throw NSError(domain: "PhoneMicServer", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "SecPKCS12Import did not return a SecIdentity.",
-            ])
+        return URL(fileURLWithPath: String(cString: template), isDirectory: true)
+    }
+
+    nonisolated private static func removeProfileDirectory(_ directory: URL?) {
+        guard let directory else { return }
+        do {
+            try FileManager.default.removeItem(at: directory)
+        } catch {
+            Task { @MainActor in
+                dlog("Phone mic temporary profile cleanup failed: \(error)", category: .calibration)
+            }
         }
-        // The CFTypeID check above guarantees this is a SecIdentity, not an arbitrary CF object.
-        // swiftlint:disable:next force_cast
-        return identityAny as! SecIdentity
     }
 
     private static func runOpenSSL(_ arguments: [String]) throws {
@@ -649,9 +739,9 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         let stderrPipe = Pipe()
         proc.standardError = stderrPipe
         try proc.run()
+        let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
         proc.waitUntilExit()
         if proc.terminationStatus != 0 {
-            let errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
             let errText = String(data: errData, encoding: .utf8) ?? ""
             throw NSError(domain: "OpenSSL", code: Int(proc.terminationStatus), userInfo: [
                 NSLocalizedDescriptionKey: "openssl failed (\(proc.terminationStatus)): \(errText)",
@@ -660,39 +750,6 @@ public final class PhoneMicCalibrationServer: ObservableObject {
     }
 
     // MARK: - Mobile HTML Pages
-
-    private static func launcherHTML(httpsURL: String) -> String {
-        """
-        <!doctype html><html lang="uk"><head><meta charset="utf-8"/>
-        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-        <title>SystemEQ — Підключення телефону</title>
-        <style>
-        *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-        body{margin:0;padding:20px 16px 32px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#101216;color:#f4f6f8;}
-        .card{max-width:480px;margin:0 auto;background:#1b2028;border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.35);}
-        h2{margin:0 0 8px;font-size:22px;line-height:1.25;}
-        .sub{color:#b7c0cc;font-size:15px;line-height:1.45;margin:0 0 16px;}
-        .step{background:#13171e;border-radius:14px;padding:14px;margin-bottom:14px;}
-        .step-title{font-weight:700;font-size:15px;margin-bottom:6px;color:#f4f6f8;}
-        .hint{color:#b7c0cc;font-size:14px;line-height:1.45;margin:0 0 12px;}
-        .btn{display:block;width:100%;text-align:center;padding:15px 16px;background:#3b82f6;color:#fff;text-decoration:none;border-radius:12px;font-size:17px;font-weight:600;touch-action:manipulation;}
-        .btn.secondary{background:#2a313d;color:#e5e7eb;}
-        </style></head><body><div class="card">
-        <h2>Зв’язок з Mac працює</h2>
-        <p class="sub">Одноразове налаштування довіри для Safari на iPhone.</p>
-        <div class="step">
-        <div class="step-title">Крок 1 (один раз для iPhone Safari)</div>
-        <p class="hint">Завантажте локальний сертифікат, встановіть у <b>Налаштування → Профіль завантажено</b> і ввімкніть довіру в <b>Загальні → Про пристрій → Довіра сертифікатам</b>.</p>
-        <a class="btn secondary" href="/ca.cer">1. Завантажити сертифікат довіри</a>
-        </div>
-        <div class="step">
-        <div class="step-title">Крок 2. Запуск заміру</div>
-        <p class="hint">Після встановлення довіри перейдіть на захищену сторінку мікрофона.</p>
-        <a class="btn" href="\(httpsURL)">2. Відкрити мікрофон (HTTPS)</a>
-        </div>
-        </div></body></html>
-        """
-    }
 
     private static let phoneHTML = """
     <!doctype html>
@@ -748,6 +805,39 @@ public final class PhoneMicCalibrationServer: ObservableObject {
         statusEl.className = "status " + cls;
       }
 
+      const token = window.location.hash.slice(1);
+      if (!/^[0-9a-f]{64}$/.test(token)) {
+        btnEnable.disabled = true;
+        setStatus("Відскануйте актуальний QR-код на Mac.", "err");
+        return;
+      }
+
+      function stopMicrophone() {
+        isRecording = false;
+        recordingChunks = [];
+        if (stream) stream.getTracks().forEach((track) => track.stop());
+        if (audioCtx && audioCtx.state !== "closed") audioCtx.close();
+        stream = null;
+        audioCtx = null;
+        btnMeasure.disabled = true;
+      }
+
+      window.addEventListener("pagehide", stopMicrophone);
+
+      async function request(path, options = {}) {
+        const response = await fetch(path, {
+          ...options,
+          headers: { ...options.headers, Authorization: "Bearer " + token },
+          credentials: "omit",
+          redirect: "error"
+        });
+        if (response.status === 401) {
+          stopMicrophone();
+          throw new Error("Сеанс завершився. Відскануйте актуальний QR-код на Mac.");
+        }
+        return response;
+      }
+
       function encodeWav(samples, sampleRate) {
         const buffer = new ArrayBuffer(44 + samples.length * 2);
         const view = new DataView(buffer);
@@ -775,10 +865,10 @@ public final class PhoneMicCalibrationServer: ObservableObject {
       }
 
       btnEnable.addEventListener("click", async () => {
+        btnEnable.disabled = true;
         try {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            setStatus("Браузер заблокував мікрофон. Переконайтесь, що відкрили сторінку по HTTPS.", "err");
-            return;
+            throw new Error("Браузер заблокував мікрофон. Перевірте, чи сторінка відкрита через HTTPS.");
           }
           stream = await navigator.mediaDevices.getUserMedia({
             audio: {
@@ -815,14 +905,15 @@ public final class PhoneMicCalibrationServer: ObservableObject {
           processor.connect(silentGain);
           silentGain.connect(audioCtx.destination);
 
-          btnMeasure.disabled = false;
-          btnEnable.disabled = true;
-          setStatus("Мікрофон готовий (" + currentSampleRate + " Гц). Натисніть «Запустити замір».", "ok");
-          const pingResp = await fetch("/api/ping");
+          const pingResp = await request("/api/ping");
           if (!pingResp.ok) {
-            setStatus("Мікрофон готовий, але Mac не відповів (код " + pingResp.status + ").", "warn");
+            throw new Error("Mac не відповів (код " + pingResp.status + ").");
           }
+          btnMeasure.disabled = false;
+          setStatus("Мікрофон готовий (" + currentSampleRate + " Гц). Натисніть «Запустити замір».", "ok");
         } catch (err) {
+          stopMicrophone();
+          btnEnable.disabled = false;
           setStatus("Не вдалося ввімкнути мікрофон: " + err.message, "err");
         }
       });
@@ -842,7 +933,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
           setStatus("Запис почався... Зараз Mac відтворить тестовий сигнал.", "");
 
           await new Promise((r) => setTimeout(r, 300));
-          const playResp = await fetch("/api/play", { method: "POST" });
+          const playResp = await request("/api/play", { method: "POST" });
           const playJson = await playResp.json();
           if (!playResp.ok || !playJson.ok) {
             throw new Error(playJson.error || "Не вдалося відтворити сигнал на Mac.");
@@ -860,7 +951,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
 
           setStatus("Аналізуємо запис на Mac...", "");
           const wavBlob = encodeWav(merged, currentSampleRate);
-          const upResp = await fetch("/api/upload", {
+          const upResp = await request("/api/upload", {
             method: "POST",
             headers: { "Content-Type": "audio/wav" },
             body: wavBlob
@@ -889,7 +980,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
           isRecording = false;
           setStatus("Помилка заміру: " + err.message, "err");
         } finally {
-          btnMeasure.disabled = false;
+          btnMeasure.disabled = !audioCtx;
         }
       });
     })();

@@ -143,29 +143,118 @@ final class PhoneMicCalibrationTests: XCTestCase {
     }
 
     @MainActor
-    func testGeneratesNativeQRCodeImageAndRejectsNegativeContentLength() {
-        let img = PhoneMicCalibrationServer.generateQRImage(for: "https://192.168.1.177:8443/")
+    func testGeneratesUniquePairingTokensAndNativeQRCode() throws {
+        let token = try PhoneMicCalibrationServer.generateSessionToken()
+        XCTAssertEqual(token.count, 64)
+        XCTAssertTrue(token.allSatisfy { "0123456789abcdef".contains($0) })
+        XCTAssertNotEqual(token, try PhoneMicCalibrationServer.generateSessionToken())
+
+        let url = "https://192.168.1.177:8443/#\(token)"
+        XCTAssertNil(URLComponents(string: url)?.query)
+        XCTAssertEqual(URLComponents(string: url)?.fragment, token)
+        let img = PhoneMicCalibrationServer.generateQRImage(for: url)
         XCTAssertNotNil(img)
         XCTAssertGreaterThan(img?.size.width ?? 0, 100)
+    }
 
-        XCTAssertNil(PhoneMicCalibrationServer
-            .parseContentLength(from: "POST /api/upload HTTP/1.1\r\nContent-Length: -5"))
-        XCTAssertNil(PhoneMicCalibrationServer
-            .parseContentLength(from: "POST /api/upload HTTP/1.1\r\nContent-Length: abc"))
-        XCTAssertEqual(
-            PhoneMicCalibrationServer.parseContentLength(from: "POST /api/upload HTTP/1.1\r\nContent-Length: 128"),
-            128
+    @MainActor
+    func testPairingRejectsMissingWrongAndDuplicateCredentials() throws {
+        let token = try PhoneMicCalibrationServer.generateSessionToken()
+        let otherToken = try PhoneMicCalibrationServer.generateSessionToken()
+        let header = "Authorization: Bearer \(token)"
+
+        XCTAssertFalse(PhoneMicCalibrationServer.isAuthorized(headers: [], token: token))
+        XCTAssertFalse(PhoneMicCalibrationServer.isAuthorized(headers: [header], token: otherToken))
+        XCTAssertFalse(PhoneMicCalibrationServer.isAuthorized(headers: [header, header.lowercased()], token: token))
+        XCTAssertTrue(PhoneMicCalibrationServer.isAuthorized(headers: [header, "Content-Length: 128"], token: token))
+    }
+
+    @MainActor
+    func testRejectsMalformedOrAmbiguousRequestLengths() {
+        XCTAssertNil(PhoneMicCalibrationServer.parseContentLength(from: ["Content-Length: -5"]))
+        XCTAssertNil(PhoneMicCalibrationServer.parseContentLength(from: ["Content-Length: abc"]))
+        XCTAssertNil(PhoneMicCalibrationServer.parseContentLength(from: ["Content-Length: 5", "content-length: 5"]))
+        XCTAssertNil(PhoneMicCalibrationServer.parseContentLength(from: ["Transfer-Encoding: chunked"]))
+        XCTAssertEqual(PhoneMicCalibrationServer.parseContentLength(from: ["content-Length: 128"]), 128)
+        XCTAssertEqual(PhoneMicCalibrationServer.parseContentLength(from: []), 0)
+    }
+
+    @MainActor
+    func testListenerUsesSpecificAddressAndRestrictsAccessToLocalLink() {
+        let params = PhoneMicCalibrationServer.listenerParameters(address: "192.168.1.177", port: 8443, tls: nil)
+
+        XCTAssertTrue(params.acceptLocalOnly)
+        XCTAssertEqual(params.requiredLocalEndpoint, .hostPort(host: "192.168.1.177", port: 8443))
+    }
+
+    @MainActor
+    func testAirDropProfileContainsOnlyTheSessionRootAndRemovesItAtExpiry() throws {
+        let expiry = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) + 600)
+        let credentials = try PhoneMicCalibrationServer.makeSessionCredentials(
+            lanIP: "192.168.1.177",
+            expiresAt: expiry
         )
-        XCTAssertEqual(PhoneMicCalibrationServer.parseContentLength(from: "GET / HTTP/1.1"), 0)
+        let profile = try decodeProfile(credentials.profile)
+        let payloads = try XCTUnwrap(profile["PayloadContent"] as? [[String: Any]])
+        let certificateData = try XCTUnwrap(payloads.first?["PayloadContent"] as? Data)
+        let root = try XCTUnwrap(SecCertificateCreateWithData(nil, certificateData as CFData))
+
+        XCTAssertEqual(profile["PayloadType"] as? String, "Configuration")
+        XCTAssertEqual(profile["PayloadDisplayName"] as? String, credentials.name)
+        XCTAssertEqual(profile["RemovalDate"] as? Date, expiry)
+        XCTAssertEqual(profile["PayloadRemovalDisallowed"] as? Bool, false)
+        XCTAssertEqual(profile["TargetDeviceType"] as? Int, 1)
+        XCTAssertEqual(payloads.count, 1)
+        XCTAssertEqual(payloads.first?["PayloadType"] as? String, "com.apple.security.root")
+        XCTAssertEqual(SecCertificateCopySubjectSummary(root) as String?, credentials.name)
     }
 
-    func testRejectsNonIdentityPKCS12Item() {
-        let items = [[kSecImportItemIdentity as String: NSNumber(value: 1)]] as CFArray
-        XCTAssertThrowsError(try PhoneMicCalibrationServer.identity(fromPKCS12Items: items))
+    @MainActor
+    func testTLSIdentityTrustsOnlyItsOwnRootAndBoundAddress() throws {
+        let address = "192.168.1.177"
+        let expiry = Date().addingTimeInterval(600)
+        let credentials = try PhoneMicCalibrationServer.makeSessionCredentials(lanIP: address, expiresAt: expiry)
+        let otherSession = try PhoneMicCalibrationServer.makeSessionCredentials(lanIP: address, expiresAt: expiry)
+        let root = try certificateFromProfile(credentials.profile)
+        let otherRoot = try certificateFromProfile(otherSession.profile)
+        var leaf: SecCertificate?
+        XCTAssertEqual(SecIdentityCopyCertificate(credentials.identity, &leaf), errSecSuccess)
+        let certificate = try XCTUnwrap(leaf)
+
+        XCTAssertNotEqual(credentials.name, otherSession.name)
+        XCTAssertTrue(try accepts(certificate, anchoredTo: root, host: address))
+        XCTAssertFalse(try accepts(certificate, anchoredTo: otherRoot, host: address))
+        XCTAssertFalse(try accepts(certificate, anchoredTo: root, host: "192.168.1.178"))
     }
 
-    func testRejectsEmptyPKCS12Items() {
-        let items = [[String: Any]]() as CFArray
-        XCTAssertThrowsError(try PhoneMicCalibrationServer.identity(fromPKCS12Items: items))
+    @MainActor
+    func testRejectsInvalidCertificateAddress() {
+        XCTAssertThrowsError(try PhoneMicCalibrationServer.makeSessionCredentials(
+            lanIP: "not-an-address", expiresAt: Date().addingTimeInterval(600)
+        ))
+    }
+
+    private func decodeProfile(_ profile: Data) throws -> [String: Any] {
+        let contents = try PropertyListSerialization.propertyList(from: profile, options: [], format: nil)
+        return try XCTUnwrap(contents as? [String: Any])
+    }
+
+    private func certificateFromProfile(_ profile: Data) throws -> SecCertificate {
+        let payloads = try XCTUnwrap(decodeProfile(profile)["PayloadContent"] as? [[String: Any]])
+        let certificateData = try XCTUnwrap(payloads.first?["PayloadContent"] as? Data)
+        return try XCTUnwrap(SecCertificateCreateWithData(nil, certificateData as CFData))
+    }
+
+    private func accepts(_ leaf: SecCertificate, anchoredTo root: SecCertificate, host: String) throws -> Bool {
+        var candidate: SecTrust?
+        XCTAssertEqual(
+            SecTrustCreateWithCertificates(leaf, SecPolicyCreateSSL(true, host as CFString), &candidate),
+            errSecSuccess
+        )
+        let trust = try XCTUnwrap(candidate)
+        XCTAssertEqual(SecTrustSetAnchorCertificates(trust, [root] as CFArray), errSecSuccess)
+        XCTAssertEqual(SecTrustSetAnchorCertificatesOnly(trust, true), errSecSuccess)
+        XCTAssertEqual(SecTrustSetNetworkFetchAllowed(trust, false), errSecSuccess)
+        return SecTrustEvaluateWithError(trust, nil)
     }
 }

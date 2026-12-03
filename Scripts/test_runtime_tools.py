@@ -347,12 +347,13 @@ class NativeSampleRateMetadataTests(unittest.TestCase):
     def setUpClass(cls):
         root = Path(__file__).resolve().parent.parent
         source = (root / "SystemEQ for Mac/Audio/ProcessTapEngine.swift").read_text()
-        methods = []
+        sources = []
         for signature in (
+            "nonisolated enum NativeBufferPreference:",
             "    struct StartInfo {", "    enum StartError:", "    func start(",
             "    func stop() {", "    private func cleanup() {", "    private func cleanupTap() {",
             "    private func nominalSampleRate(", "    private func installSampleRateListener(",
-            "    private func removeSampleRateListener() {",
+            "    private func removeSampleRateListener() {", "    private func setBufferFrames(",
         ):
             start = source.index(signature)
             end = source.index("{", start) + 1
@@ -360,12 +361,16 @@ class NativeSampleRateMetadataTests(unittest.TestCase):
             while depth:
                 depth += (source[end] == "{") - (source[end] == "}")
                 end += 1
-            methods.append(source[start:end])
+            sources.append(source[start:end])
+        buffer_preference, *methods = sources
         cls.temp = tempfile.TemporaryDirectory(prefix="systemeq-native-metadata-")
         cls.addClassCleanup(cls.temp.cleanup)
         probe = Path(cls.temp.name) / "native-metadata.swift"
         cls.binary = Path(cls.temp.name) / "native-metadata"
-        probe.write_text(cls.TEMPLATE.replace("__NATIVE_METHODS__", "\n".join(methods)))
+        probe.write_text(
+            cls.TEMPLATE.replace("__NATIVE_METHODS__", "\n".join(methods))
+            .replace("__BUFFER_PREFERENCE__", buffer_preference)
+        )
         result = subprocess.run(
             ["xcrun", "swiftc", "-module-cache-path", str(Path(cls.temp.name) / "module-cache"),
              str(probe), "-o", str(cls.binary)],
@@ -403,8 +408,15 @@ class NativeSampleRateMetadataTests(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 self.check_native_metadata("listener", scenario)
 
+    def test_native_manual_buffer_startup_honors_readback_and_fallback(self):
+        for scenario in ("small", "large", "rejected", "missing"):
+            with self.subTest(scenario=scenario):
+                self.check_native_metadata("buffer", scenario)
+
     TEMPLATE = r"""
 import Foundation
+
+__BUFFER_PREFERENCE__
 
 typealias AudioObjectID = UInt32
 typealias AudioDeviceID = UInt32
@@ -463,13 +475,22 @@ var reportedSize = UInt32(MemoryLayout<Double>.size)
 var metadataStatus: OSStatus = noErr
 var metadataWritesValue = true
 var installedListener: AudioObjectPropertyListenerBlock?
+var nominalFrames: UInt32 = 128
+var rejectedFrames: UInt32?
+var bufferRequests: [UInt32] = []
+var missingRunningFrames = false
 func AudioObjectGetPropertyData(_ device: AudioObjectID, _ address: inout AudioObjectPropertyAddress, _ qualifierSize: UInt32, _ qualifier: UnsafeRawPointer?, _ size: inout UInt32, _ value: inout Double) -> OSStatus {
     trace.append("metadata.read")
     size = reportedSize
     if metadataStatus == noErr && metadataWritesValue { value = reportedRate }
     return metadataStatus
 }
-func AudioObjectSetPropertyData(_ device: AudioObjectID, _ address: inout AudioObjectPropertyAddress, _ qualifierSize: UInt32, _ qualifier: UnsafeRawPointer?, _ size: UInt32, _ value: inout UInt32) -> OSStatus { noErr }
+func AudioObjectSetPropertyData(_ device: AudioObjectID, _ address: inout AudioObjectPropertyAddress, _ qualifierSize: UInt32, _ qualifier: UnsafeRawPointer?, _ size: UInt32, _ value: inout UInt32) -> OSStatus {
+    bufferRequests.append(value)
+    if value == rejectedFrames { return -50 }
+    nominalFrames = value
+    return noErr
+}
 @discardableResult func AudioObjectAddPropertyListenerBlock(_ device: AudioObjectID, _ address: inout AudioObjectPropertyAddress, _ queue: DispatchQueue, _ block: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
     trace.append("listener.add")
     installedListener = block
@@ -522,6 +543,7 @@ class FakeProcessor {
     func invalidateNativeRTMetrics(reason: String, nominal: UInt32, running: UInt32) {}
 }
 class ProcessTapEngine {
+    var bufferPreference: NativeBufferPreference = .automatic
     private let processor = FakeProcessor()
     private let createTap = fakeCreateTap
     private let deviceUIDProvider: ((AudioDeviceID) -> String?)? = { _ in "fixture-device" }
@@ -540,7 +562,9 @@ class ProcessTapEngine {
     var resourcesRemain: Bool { tapID != 0 || aggregateID != 0 || ioProcID != nil || sampleRateListener != nil || outputDeviceID != 0 }
     func stringProperty(_ objectID: AudioObjectID, selector: UInt32) -> String? { "fixture-device" }
     func ownProcessObject() -> AudioObjectID? { nil }
-    func deviceBufferFrames(_ device: AudioDeviceID) -> UInt32 { 128 }
+    func deviceBufferFrames(_ device: AudioDeviceID) -> UInt32 {
+        missingRunningFrames && trace.contains("device.start") ? 0 : nominalFrames
+    }
     func audioFormat(_ objectID: AudioObjectID, selector: UInt32) -> AudioStreamBasicDescription? { AudioStreamBasicDescription() }
     func inputStreams(_ device: AudioDeviceID) -> [AudioObjectID]? { [1] }
     func streamFormats(_ streams: [AudioObjectID]) -> [AudioStreamBasicDescription]? { [AudioStreamBasicDescription()] }
@@ -572,6 +596,20 @@ func configure(_ scenario: String) {
     }
 }
 let engine = ProcessTapEngine()
+if mode == "buffer" {
+    switch scenario {
+    case "small": engine.bufferPreference = .frames16
+    case "large": engine.bufferPreference = .frames512
+    case "rejected":
+        engine.bufferPreference = .frames8
+        nominalFrames = 256
+        rejectedFrames = 8
+    case "missing":
+        engine.bufferPreference = .frames64
+        missingRunningFrames = true
+    default: fatalError("Unknown buffer scenario")
+    }
+}
 var recoveryCount = 0
 engine.onSampleRateChange = { recoveryCount += 1 }
 var preparedRates: [Double] = []
@@ -586,15 +624,21 @@ let result = engine.start(outputDeviceID: 77, prepareProcessing: prepare)
 let succeeded: Bool
 let sampleRate: String
 let errorText: String
+let observedFrames: UInt32
+let runningFrames: UInt32
 switch result {
 case let .success(info):
     succeeded = true
     sampleRate = String(info.sampleRate)
     errorText = ""
+    observedFrames = info.bufferFrames
+    runningFrames = info.runningBufferFrames
 case let .failure(error):
     succeeded = false
     sampleRate = ""
     errorText = String(describing: error)
+    observedFrames = 0
+    runningFrames = 0
 }
 if mode == "listener" {
     require(succeeded, "listener seed start failed")
@@ -604,6 +648,18 @@ if mode == "listener" {
     require(recoveryCount == (scenario == "valid" ? 0 : 1), "listener recovery count mismatch")
     require(trace.filter { $0 == "processor.prepare" }.count == 1, "listener rebuilt DSP inline")
     require(trace.filter { $0 == "device.start" }.count == 1, "listener started device inline")
+} else if mode == "buffer" {
+    let expected: ([UInt32], UInt32, UInt32)
+    switch scenario {
+    case "small": expected = ([16], 16, 16)
+    case "large": expected = ([512], 512, 512)
+    case "rejected": expected = ([8, 128], 128, 128)
+    case "missing": expected = ([64], 64, 0)
+    default: fatalError("Unknown buffer scenario")
+    }
+    require(succeeded && preparedRates == [validRate], "Manual buffer disrupted startup")
+    require(bufferRequests == expected.0, "Wrong buffer request or fallback")
+    require(observedFrames == expected.1 && runningFrames == expected.2, "Wrong nominal or live readback")
 } else if scenario == "valid" {
     require(succeeded, "valid rate start failed")
     require(sampleRate == String(validRate), "valid rate changed")
@@ -873,6 +929,7 @@ __DECLARATIONS__
     var inputDevices = [AudioDevice(id: 1, name: "BlackHole", uid: "blackhole")]
     var outputDevices = [AudioDevice(id: 2, name: "Scarlett", uid: "physical")]
     var processTapEngineStorage: AnyObject?
+    var nativeBufferApplication: UInt32?
     var systemOutput = AudioDevice(id: 1, name: "BlackHole", uid: "blackhole")
     var hardwareReady = true
     var metadataUnavailable = false
@@ -988,11 +1045,15 @@ __DECLARATIONS__
         let router = AudioRouter()
         let core = CoreAudioEngine.shared
         router.activeBackend = CommandLine.arguments[2] == "native" ? .native : .blackHole
-        if router.activeBackend == .native { router.activeInputUID = nil }
+        if router.activeBackend == .native {
+            router.activeInputUID = nil
+            router.nativeBufferApplication = 128
+        }
         switch scenario {
         case "darkwake", "wake-delay":
             router.handleSystemEvent(.willSleep)
             expect(router.wakeRecovery.isSuspended && !core.isRunning, "Sleep failed to retain paused intent")
+            expect(router.nativeBufferApplication == nil, "Sleep retained a stale active buffer")
             if scenario == "wake-delay" { router.handleSystemEvent(.didWake) }
             router.hardwareReady = false
             router.inputDevices = []
@@ -1072,6 +1133,7 @@ __DECLARATIONS__
             expect(core.rateRestores == 0, "Failed resource release restored sample rates")
             expect(!core.isRunning && !core.isEnabled, "Disable retained active processing")
             expect(NativeVolumeControl.shared.stopCalls == 1, "Disable retained native volume control")
+            expect(router.nativeBufferApplication == nil, "Disable retained a stale active buffer")
         case "metadata-retry-sleep":
             router.metadataUnavailable = true
             AudioRouter.liveOutputs = router.outputDevices
@@ -1918,6 +1980,10 @@ final class Sweep {
     var stops = 0
     func stopSweep() { stops += 1 }
 }
+final class PhoneServer {
+    var stops = 0
+    func stop() { stops += 1 }
+}
 final class CoreAudioEngine {
     static let shared = CoreAudioEngine()
     var filters: [NotchFilterConfig] = []
@@ -2000,6 +2066,7 @@ final class Timer {
 struct RoomView {
     let calibration = CalibrationEngine()
     let sineSweep = Sweep()
+    let phoneServer = PhoneServer()
     @State var appliedNotchFilters: [NotchFilterConfig] = []
     @State var isComparing = false
     @State var gainMatchOffset: Float = 0
@@ -2049,6 +2116,7 @@ case "phasesClose":
         requireIdle(view)
         require(core.filters == local && !timer.isValid, "close did not settle filtered state")
         require(view.sineSweep.stops == 1, "sweep not stopped")
+        require(view.phoneServer.stops == 1, "phone server not stopped")
         let writes = core.writes
         timer.fire(); timer.deliverQueued(); view.disappear()
         require(core.writes == writes, "late callback or repeated close wrote DSP")
@@ -2062,6 +2130,7 @@ case "idleClose":
         view.disappear()
         requireIdle(view)
         require(core.filters == external && core.writes == writes, "idle close overwrote external profile")
+        require(view.phoneServer.stops == 1, "idle close did not stop phone server")
     }
 case "emptyStart":
     let view = RoomView()

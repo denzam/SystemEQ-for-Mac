@@ -8,6 +8,61 @@ enum AudioRoutingBackendPreference: String, CaseIterable {
     case blackHole
 }
 
+nonisolated enum NativeBufferPreference: Int, CaseIterable {
+    case automatic = 0
+    case frames8 = 8
+    case frames16 = 16
+    case frames32 = 32
+    case frames64 = 64
+    case frames128 = 128
+    case frames256 = 256
+    case frames512 = 512
+    case frames1024 = 1024
+
+    static let defaultsKey = "nativeBufferPreference"
+
+    var requestedFrames: UInt32? {
+        self == .automatic ? nil : UInt32(rawValue)
+    }
+
+    static func load(from defaults: UserDefaults) -> Self {
+        guard let stored = defaults.object(forKey: defaultsKey) as? NSNumber,
+              let rawValue = Int(exactly: stored.doubleValue) else { return .automatic }
+        return Self(rawValue: rawValue) ?? .automatic
+    }
+
+    func save(to defaults: UserDefaults) {
+        defaults.set(rawValue, forKey: Self.defaultsKey)
+    }
+
+    func configure(
+        originalFrames: UInt32,
+        prefer64InAutomaticMode: Bool = false,
+        request: (UInt32) -> Void,
+        read: () -> UInt32
+    ) {
+        let automaticTarget: UInt32 = 128
+        var observedFrames = originalFrames
+        if let requestedFrames {
+            guard originalFrames != requestedFrames else { return }
+            request(requestedFrames)
+            let readback = read()
+            guard readback != requestedFrames, requestedFrames != automaticTarget else { return }
+            if readback > 0 { observedFrames = readback }
+        } else if prefer64InAutomaticMode, originalFrames > 64 {
+            request(64)
+            let readback = read()
+            if readback > 0 { observedFrames = readback }
+        }
+        if observedFrames > automaticTarget { request(automaticTarget) }
+    }
+}
+
+struct NativeBufferApplication {
+    let preference: NativeBufferPreference
+    let frames: UInt32
+}
+
 enum ActiveAudioRoutingBackend: String {
     case none
     case native
@@ -72,6 +127,13 @@ final class ProcessTapEngine {
     struct StartInfo {
         let sampleRate: Double
         let bufferFrames: UInt32
+        let runningBufferFrames: UInt32
+
+        init(sampleRate: Double, nominalBufferFrames: UInt32, runningBufferFrames: UInt32) {
+            self.sampleRate = sampleRate
+            self.runningBufferFrames = runningBufferFrames
+            bufferFrames = runningBufferFrames > 0 ? runningBufferFrames : nominalBufferFrames
+        }
     }
 
     enum StartError: Error, Equatable {
@@ -99,6 +161,7 @@ final class ProcessTapEngine {
     }
 
     private let processor: CoreAudioEngine
+    private let bufferPreference: NativeBufferPreference
     private let createTap: (CATapDescription, inout AudioObjectID) -> OSStatus
     private let deviceUIDProvider: ((AudioDeviceID) -> String?)?
     private let createAggregate: ((CFDictionary, inout AudioObjectID) -> OSStatus)?
@@ -123,6 +186,7 @@ final class ProcessTapEngine {
     init(
         processor: CoreAudioEngine = .shared,
         initialOutputVolumeGain: Float = 1,
+        bufferPreference: NativeBufferPreference = .automatic,
         deviceUIDProvider: ((AudioDeviceID) -> String?)? = nil,
         createTap: @escaping (CATapDescription, inout AudioObjectID) -> OSStatus = {
             AudioHardwareCreateProcessTap($0, &$1)
@@ -135,6 +199,7 @@ final class ProcessTapEngine {
         startDevice: ((AudioDeviceID, AudioDeviceIOProcID) -> OSStatus)? = nil
     ) {
         self.processor = processor
+        self.bufferPreference = bufferPreference
         let gain = initialOutputVolumeGain.isFinite ? min(max(initialOutputVolumeGain, 0), 1) : 0
         outputVolumeGain = .allocate(capacity: 1)
         seq_atomic_int32_init(outputVolumeGain, Int32(bitPattern: gain.bitPattern))
@@ -242,32 +307,12 @@ final class ProcessTapEngine {
         aggregateID = newAggregateID
 
         let originalBufferFrames = deviceBufferFrames(aggregateID)
-        let targets: [UInt32] = ProcessInfo.processInfo.arguments.contains("--native-buffer-64") ? [64, 128] : [128]
-        var observedBufferFrames = originalBufferFrames
-        for target in targets where observedBufferFrames > target {
-            var address = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyBufferFrameSize,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
-            var requestedBufferFrames = target
-            let size = UInt32(MemoryLayout<UInt32>.size)
-            let bufferStatus = AudioObjectSetPropertyData(
-                aggregateID,
-                &address,
-                0,
-                nil,
-                size,
-                &requestedBufferFrames
-            )
-            if target == 64 {
-                let observed = deviceBufferFrames(aggregateID)
-                if observed > 0 { observedBufferFrames = observed }
-            }
-            if bufferStatus != noErr {
-                dlog("Native buffer request failed: \(bufferStatus)", category: .engine)
-            }
-        }
+        bufferPreference.configure(
+            originalFrames: originalBufferFrames,
+            prefer64InAutomaticMode: ProcessInfo.processInfo.arguments.contains("--native-buffer-64"),
+            request: { setBufferFrames($0, deviceID: aggregateID) },
+            read: { deviceBufferFrames(aggregateID) }
+        )
 
         let selection: ProcessTapInputSelection? = if let selectionProvider {
             selectionProvider()
@@ -342,7 +387,8 @@ final class ProcessTapEngine {
         }
         return .success(StartInfo(
             sampleRate: sampleRate,
-            bufferFrames: runningBufferFrames > 0 ? runningBufferFrames : bufferFrames
+            nominalBufferFrames: bufferFrames,
+            runningBufferFrames: runningBufferFrames
         ))
     }
 
@@ -585,6 +631,20 @@ final class ProcessTapEngine {
             return nil
         }
         return sampleRate
+    }
+
+    private func setBufferFrames(_ frames: UInt32, deviceID: AudioDeviceID) {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyBufferFrameSize,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var requestedFrames = frames
+        let size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &requestedFrames)
+        if status != noErr {
+            dlog("Native buffer request for \(frames) frames failed: \(status)", category: .engine)
+        }
     }
 
     private func deviceBufferFrames(_ deviceID: AudioDeviceID) -> UInt32 {
