@@ -1,0 +1,57 @@
+SystemEQ QR pilot — offline Worker template
+
+This is an offline template only. Do not deploy or create accounts from this
+directory until the owner has approved an exact HTTPS origin and a physical
+pilot.
+
+Files
+- pilot-worker.mjs: static page at /stage3a/peer.html, same-origin assets under
+  /phone, and the Stage2B Verified relay at /v1/sessions. No PCM or WAV reaches
+  the Worker.
+- relay-worker.mjs: copied Stage2B reporter/DurableObject implementation.
+- wrangler.jsonc: neutral ALLOWED_ORIGIN placeholder; the Worker refuses
+  browser signaling until it is replaced with the approved https origin.
+- local-check.mjs: cached Miniflare/workerd check; no package installation.
+
+Required operator setup (not performed here)
+1. Approve one exact https origin and confirm the canonical page path
+   /stage3a/peer.html.
+2. Put the registration secret only on the service:
+     wrangler secret put PILOT_REGISTRATION_SECRET
+   Do not put it in wrangler.jsonc, the app, the phone package, the QR, or a
+   committed file.
+3. Replace ALLOWED_ORIGIN only with the approved origin.
+4. Deploy only after the owner approves the origin, relay, and pilot.
+
+Session creation
+- The app never creates a session and never carries the registration secret.
+- A separate local operator tool creates one short-lived session and writes the
+  file with O_EXCL-style atomic creation at 0600. It refuses to overwrite any
+  existing or raced file and never relies on umask.
+- The Mac claims the file atomically exactly once, validates type/size/link
+  count/owner/0600, the separately approved HTTPS origin and the exact phone
+  path, then removes the claimed file. Repeats and concurrent claims fail; an
+  invalid file is preserved or quarantined without overwriting newer
+  provisioning.
+- On completion/error the closer does not delete any later file. It only owner-
+  POSTs the current relay session with the Mac bearer, a bounded timeout, exact
+  origin, no redirects and an optional certificate pin; the result is reported
+  without tokens.
+- The phone gets only the short-lived phone capability in the QR fragment.
+  The Mac capability stays local.
+
+Local check (no network install)
+  MINIFLARE_PATH=/path/to/cached/miniflare node Pilot/worker/local-check.mjs
+
+Pilot gate
+- Physical LAN proof is NOT supplied by this template. WebKit/Safari and Chrome
+  hide getStats candidate addresses; the selected-pair SDP may expose .local
+  host candidates. A same-host stand maps and resolves them, but both peers
+  resolve to the same Mac address and Chrome can reuse one .local name.
+- A narrow SDP + foundation/port + mDNS + approved-interface/subnet verifier is
+  a candidate only for distinct physical devices; it is not implemented or
+  enabled. Until that decision and a physical check, the production route
+  verifier remains fail-closed.
+- The prepared connection-only pilot uses the production HTTPS entry and
+  authenticated DataChannel, reads route evidence once, and does not request
+  the microphone or enable sweep/WAV/analysis/EQ.

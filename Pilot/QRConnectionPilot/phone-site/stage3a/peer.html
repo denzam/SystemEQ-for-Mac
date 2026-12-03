@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <title>SystemEQ connection pilot</title>
+  <link rel="stylesheet" href="../phone/connection.css">
+</head>
+<body>
+  <main>
+    <h1>SystemEQ connection pilot</h1>
+    <p class="lead">This page only checks the authenticated connection to the Mac. It does not use the microphone, play sound, record audio or run a measurement.</p>
+    <p id="status" role="status">Preparing…</p>
+    <p id="detail" class="detail"></p>
+  </main>
+  <script type="module" src="../phone/connection.mjs"></script>
+</body>
+</html>

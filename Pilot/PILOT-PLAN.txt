@@ -1,0 +1,82 @@
+SystemEQ QR pilot — operator checklist
+
+This is an offline preparation checklist. It does not authorize deployment,
+accounts, installation or a public address. The app has no production wiring
+for the pilot source/closer and no positive route verifier yet.
+
+1. Approved origin
+   - Owner approves one exact HTTPS origin and confirms the canonical path
+     /stage3a/peer.html.
+   - Replace the Worker ALLOWED_ORIGIN placeholder only after approval.
+   - Put PILOT_REGISTRATION_SECRET only on the service with
+     `wrangler secret put`; never put it in the app, package, QR, config or repo.
+   - The controlled build must pass the same approved origin explicitly to the
+     source and closer; a free-form networkScope string is not approval.
+
+2. One explicit session
+   - The operator runs the separate local tool:
+     QR_PILOT_REGISTRATION_SECRET=... python3 Scripts/qr_pilot_create_session.py
+       --origin https://APPROVED_ORIGIN --output
+       "$HOME/Library/Application Support/SystemEQ/qr-pilot-session.json"
+       --ttl 120 --sample-rate 48000
+   - The tool creates a 0600 file atomically and refuses to overwrite any
+     existing or raced provisioning file.
+   - The app claims the file atomically once. A repeated or concurrent claim
+     fails; an invalid file is preserved or quarantined and never overwrites a
+     newer file. The app never creates sessions or carries the registration
+     secret.
+   - Enable qrCalibrationSession only in the controlled pilot build. A missing
+     or invalid file, unapproved origin/path, expired TTL or mismatched rate
+     keeps the session unavailable.
+
+3. Connection-only first
+   - Open the controlled connection-only variant from the existing QR card.
+     It shows a short-lived QR, loads the approved HTTPS entry, establishes the
+     authenticated DataChannel and reads the selected pair/SDP/mDNS/interface
+     evidence once. It does not enable the microphone, Start, sweep, WAV,
+     analysis, playback or EQ.
+   - Local evidence for this flow: the phone-page-connection-only fixture
+     cancelled with analyzer calls 0 and capture state idle.
+   - Cancel immediately after the evidence read. The closer owner-POSTs the
+     current relay session with a bounded timeout and no redirects; the local
+     file was already consumed by the one-time claim.
+   - Do not claim the route is verified on this local stand: both browser peers
+     resolve to the same Mac address.
+
+4. Physical connection-only check (only after origin/deploy approval)
+   - iPhone Safari and Android Chrome: open the approved HTTPS URL, confirm the
+     QR fragment is gone, confirm no microphone prompt appears, and confirm the
+     page reports an authenticated DataChannel.
+   - Capture one route evidence set per device: selected pair, SDP host
+     candidates, foundation/port mapping, resolved .local addresses, Mac
+     interface/subnet and capture state idle.
+   - Reject same address, shared/ambiguous .local names, peer-reflexive, hidden,
+     unresolved, off-link, stale, duplicate or changed pairs.
+   - Close and review. Only then decide whether to implement the narrow mDNS
+     verifier or require another evidence source. No fallback or phone
+     installer is authorized.
+
+5. Sound remains off
+   - Microphone, sweep, WAV, analysis, playback and EQ stay disabled until the
+     route decision and a separate sound pilot approval.
+   - If sound is later approved, the established check is: iPhone Safari and
+     Android Chrome, explicit tap, readiness, sweep, silent phone output,
+     screen-lock/pagehide/Stop cleanup. The result stays display-only.
+
+6. Cloudflare boundary
+   - The Worker template and local cached-Miniflare checks are offline evidence.
+     No Cloudflare account, deployment, limits, price or SLA is verified here.
+     Validate quota/limits/account requirements separately before a pilot.
+
+Concrete next step after separate origin/deploy permission
+Deploy the Worker to the approved origin, create exactly one short session, and
+run the connection-only variant on one physical iPhone and one Android device on
+the approved LAN. Capture and review the route evidence; do not enable sound.
+
+Known blocker
+The local stand cannot prove two distinct physical endpoints: WKWebView and
+Chrome hide getStats addresses, SDP exposes .local host candidates, and both
+local peers resolve to the same Mac en0 address. Chrome may reuse one .local name
+for both roles. A positive physical-LAN claim requires the approved
+interface/subnet decision and physical devices; details are in
+Pilot/ROUTE-VERIFICATION.txt.

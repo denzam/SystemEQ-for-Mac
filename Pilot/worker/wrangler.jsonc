@@ -1,0 +1,29 @@
+{
+  "name": "systemeq-qr-pilot",
+  "main": "pilot-worker.mjs",
+  "compatibility_date": "2026-11-04",
+  "assets": {
+    "directory": "../../Web/QRPhonePage",
+    "binding": "ASSETS",
+    "run_worker_first": ["/*"],
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SESSIONS",
+        "class_name": "SessionDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SessionDurableObject"]
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGIN": "https://REPLACE_WITH_APPROVED_ORIGIN"
+  }
+}

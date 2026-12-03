@@ -1,0 +1,85 @@
+QR pilot — route evidence after the Stage 5B stand check
+
+STATUS
+No positive physical-LAN proof is claimed. The narrow browser alternative is
+partially available, but the local stand cannot distinguish two physical
+endpoints. The production route verifier remains fail-closed and the feature
+flag stays off.
+
+WHAT THE CURRENT STAND SHOWS
+- WKWebView, production /stage3a/peer.html with the loopback HTTPS relay and a
+  connection-only session: getStats local/remote addresses are missing, but
+  both selected host candidates are present in the authenticated SDP as
+  distinct .local names. The selected pair maps uniquely by foundation + port
+  on both endpoints. Both names resolved through the system mDNS resolver to
+  the same Mac en0 address (192.168.1.177/24). Analyzer calls: 0; capture
+  state: idle; the session was cancelled without microphone access.
+- Chrome headless, two local RTCPeerConnections: getStats addresses are empty
+  strings; the selected host candidates are .local names in SDP. Chrome used
+  one shared .local name for both the local and remote candidates, so address
+  alone is ambiguous; foundation + port mapping is required. The shared name
+  resolved to the same Mac en0 address.
+- Evidence: LocalArtifacts/Stage5B/route-evidence.json,
+  browser-address-visibility.json, wkwebrtc-route.json, chrome-route.json,
+  route-evaluation.json and route-evaluation.log.
+
+NARROW ALTERNATIVE — WHEN IT COULD BE SUFFICIENT
+A verifier may accept the current on-link pair only when all of these hold:
+1. The selected pair is succeeded, nominated, UDP and DTLS-connected, with one
+   transport and no relay candidate.
+2. Both selected candidate types are host; peer-reflexive, mixed, hidden or
+   substituted candidates are refused.
+3. The selected pair maps to exactly one authenticated SDP host candidate on
+   each endpoint by foundation + port; duplicate or ambiguous matches fail.
+4. Ports and foundations cross-match between Mac and phone.
+5. Every .local address is resolved with the standard system mDNS resolver,
+   exactly one address per selected name; unresolved or multi-address names
+   fail. No privileged capture, scanning, privacy override or external relay
+   is used.
+6. The Mac address belongs to the separately approved interface and subnet;
+   the phone address is private, distinct, and on that same subnet. Same-host,
+   loopback, link-local, unspecified and off-link addresses fail.
+7. Evidence is fresh, session-bound, and checked again before any playback;
+   a path change, late/duplicate evidence or expiry closes the session.
+
+WHAT THE STAND PROVES
+On the same Mac, the narrow mapping works mechanically: selected pair to SDP
+host candidates is unique, and mDNS resolves the selected names. Both names
+resolve to the same address, so there is no proof of two distinct physical
+endpoints. Chrome can also reuse one .local name for both roles, so address-only
+logic is invalid.
+
+WHAT ONLY PHYSICAL DEVICES CAN CONFIRM
+A physical iPhone/Safari and Android/Chrome must expose distinct host .local
+names/addresses, resolve to two distinct private addresses on the approved
+subnet, and keep the same foundation/port mapping through permission and the
+pre-playback recheck. No physical device was available; this cannot be
+confirmed locally.
+
+PRODUCT DECISION REQUIRED
+Approve or reject mDNS + approved-interface/subnet as the route-proof basis.
+The approval must name the interface and subnet (for example en0 and a /24);
+the app must not infer them from a free-form networkScope string. If rejected,
+the feature remains unavailable until another approved evidence source exists.
+No fallback, phone installer or privileged capture is authorized here.
+
+NEGATIVE TESTS ALREADY RUN
+Scripts/qr_route_evidence_check.py covers distinct hosts on one subnet
+(allowed), same endpoint, peer-reflexive, ambiguous/duplicate candidate,
+unresolved .local, off-link phone, stale evidence, port change, substituted
+address and hidden candidate (all denied). It also evaluates the captured
+WKWebView and Chrome evidence; both are denied as same-endpoint on this stand.
+
+CONNECTION-ONLY PILOT PLAN
+The only prepared pilot mode is the local fixture mode
+phone-page-connection-only: short QR, production HTTPS entry, authenticated
+DataChannel, one route-evidence read, no microphone permission request, no
+Start tap, no sweep, no WAV, no analysis, no playback and no EQ. The fixture
+cancels with analyzer calls 0 and capture state idle.
+A physical connection-only page variant is not enabled in this stage. After a
+separate user approval of the exact origin and deployment, the single next
+step is: deploy the Worker to that origin, create one short session, open the
+connection-only variant on a physical iPhone and Android on the approved LAN,
+capture the selected-pair/SDP/mDNS/interface evidence once, close, and review
+it before deciding whether the narrow verifier or another proof source is
+acceptable.
