@@ -642,6 +642,7 @@ async function startCapture() {
       sampleRate: requestedSampleRate,
       latencyHint: "interactive"
     },
+    expiryMs: Math.max(5000, Math.min(120000, session.pairing.expiresAt - Date.now())),
     limits: {maxDurationMs: 5000}
   });
   capture = adapter;

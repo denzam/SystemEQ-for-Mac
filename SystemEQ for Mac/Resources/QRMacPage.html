@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-F/TrWh4kXhDW21bUxNm2FEddQFvhgoI3yhJWhNwu6KM='; style-src 'sha256-JtMVT9SVdfKaI5AIqwqDO6BRUwyNaI6TnLac96brgWM='; img-src data:; connect-src __SYSTEMEQ_RELAY_ORIGIN__; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+WyTfoJ4AwLVaV5d2KvqTT/eXTGORajawKvwR0/yGs8='; style-src 'sha256-JtMVT9SVdfKaI5AIqwqDO6BRUwyNaI6TnLac96brgWM='; img-src data:; connect-src __SYSTEMEQ_RELAY_ORIGIN__; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- SystemEQ Stage 4B2A local QR page. Built offline by Scripts/build_qr_page.py from Web/QRMacPage. Upstream verified sources: stage2/secure-pairing.mjs d0b4ba7ca281e66434b82d945abffd97d5f62adf9b5ba2030313522a68634a05; stage3a/secure-link.mjs 0ae3ef4b66ef5ac370bce1b6cbd0ffd91f47a5f5f3b9ad0b5813797fcab567a4; stage3b/measurement-transfer.mjs 25dbb5e9e4e8f59a17122b5e0baad98fa54838ca6f7ff91de9acc1994fe9c669. Do not edit this generated file. -->
@@ -2271,16 +2271,22 @@ async function resolveOfferMdnsCandidates(sdp) {
   if (hosts.length === 0) return sdp;
   const resolved = await withTimeout(resolver.postMessage({hosts}), 2000, "resolve-timeout");
   if (!resolved || typeof resolved !== "object") return sdp;
-  return sdp.split(/\r?\n/).map(line => {
-    if (!line.startsWith("a=candidate:")) return line;
+  const out = [];
+  for (const line of sdp.split(/\r?\n/)) {
+    out.push(line);
+    if (!line.startsWith("a=candidate:")) continue;
     const prefix = "a=candidate:";
     const fields = line.slice(prefix.length).trim().split(/\s+/);
     const address = fields[4] || "";
     const replacement = typeof resolved[address] === "string" ? resolved[address] : "";
-    if (!replacement) return line;
+    if (!replacement) continue;
     fields[4] = replacement;
-    return prefix + fields.join(" ");
-  }).join("\r\n");
+    if (/^\d+$/.test(fields[3] || "")) {
+      fields[3] = String(Math.max(1, Number(fields[3]) - 1));
+    }
+    out.push(prefix + fields.join(" "));
+  }
+  return out.join("\r\n");
 }
 
 async function run() {

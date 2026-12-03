@@ -760,16 +760,22 @@ async function resolveOfferMdnsCandidates(sdp) {
   if (hosts.length === 0) return sdp;
   const resolved = await withTimeout(resolver.postMessage({hosts}), 2000, "resolve-timeout");
   if (!resolved || typeof resolved !== "object") return sdp;
-  return sdp.split(/\r?\n/).map(line => {
-    if (!line.startsWith("a=candidate:")) return line;
+  const out = [];
+  for (const line of sdp.split(/\r?\n/)) {
+    out.push(line);
+    if (!line.startsWith("a=candidate:")) continue;
     const prefix = "a=candidate:";
     const fields = line.slice(prefix.length).trim().split(/\s+/);
     const address = fields[4] || "";
     const replacement = typeof resolved[address] === "string" ? resolved[address] : "";
-    if (!replacement) return line;
+    if (!replacement) continue;
     fields[4] = replacement;
-    return prefix + fields.join(" ");
-  }).join("\r\n");
+    if (/^\d+$/.test(fields[3] || "")) {
+      fields[3] = String(Math.max(1, Number(fields[3]) - 1));
+    }
+    out.push(prefix + fields.join(" "));
+  }
+  return out.join("\r\n");
 }
 
 async function run() {
