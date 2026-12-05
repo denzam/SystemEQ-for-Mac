@@ -272,7 +272,7 @@ function waitForChannel(target, timeoutMs, signal) {
   });
 }
 
-function waitForEnvelope(client, type, after, maxPolls, signal) {
+function waitForEnvelope(client, type, after, maxPolls, signal, pollIntervalMs = 100) {
   return (async () => {
     let cursor = after;
     for (let poll = 0; poll < maxPolls; poll += 1) {
@@ -286,7 +286,8 @@ function waitForEnvelope(client, type, after, maxPolls, signal) {
         if (envelope.type !== type) throw pageFailure("unexpected-envelope");
         return envelope;
       }
-      await delay(100, signal);
+      const interval = typeof pollIntervalMs === "function" ? pollIntervalMs(poll) : pollIntervalMs;
+      await delay(interval, signal);
     }
     throw pageFailure("poll-limit");
   })();
@@ -829,6 +830,7 @@ async function run() {
     sessionId: bootstrap.relaySessionId,
     bearer: bootstrap.macBearer,
     role: ROLES.MAC,
+    maxRequests: 1500,
     signal: abortController.signal
   });
   const mailbox = await withTimeout(relay.read(0), 15000, "relay-readiness-timeout");
@@ -888,7 +890,14 @@ async function run() {
   await withTimeout(relay.send(offerEnvelope), 15000, "relay-send-timeout");
   pushEvent("offer-sent");
   if (abortController.signal.aborted) throw abortError();
-  const answerEnvelope = await waitForEnvelope(relay, "answer", 0, 200, abortController.signal);
+  const answerEnvelope = await waitForEnvelope(
+    relay,
+    "answer",
+    0,
+    1400,
+    abortController.signal,
+    poll => (poll < 10 ? 100 : 500)
+  );
   const answerView = await withTimeout(pairing.acceptAnswer(answerEnvelope), 15000, "answer-auth-timeout");
   if (abortController.signal.aborted) throw abortError();
   await withTimeout(pc.setRemoteDescription({type: "answer", sdp: answerView.sdp}), 15000, "remote-description-timeout");

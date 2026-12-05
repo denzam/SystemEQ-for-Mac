@@ -141,7 +141,7 @@ nonisolated enum QRWebKitPage {
     static let resourceName = "QRMacPage"
     static let relayOriginPlaceholder = "__SYSTEMEQ_RELAY_ORIGIN__"
     static let maxHTMLBytes = 1024 * 1024
-    static let expectedResourceSHA256 = "0ff6c6f19e96def7d198347e564a29f2d58a4dc863bc1a8021e687758396f34f"
+    static let expectedResourceSHA256 = "57e6c11c33caaff4cb7bf5cfa5de6c29cafbda078b9727121800c799488543a6"
 
     static func loadBundledHTML(bundle: Bundle = .main) throws -> String {
         guard let url = bundle.url(

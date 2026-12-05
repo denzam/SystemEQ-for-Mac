@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+WyTfoJ4AwLVaV5d2KvqTT/eXTGORajawKvwR0/yGs8='; style-src 'sha256-JtMVT9SVdfKaI5AIqwqDO6BRUwyNaI6TnLac96brgWM='; img-src data:; connect-src __SYSTEMEQ_RELAY_ORIGIN__; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bCuw1yLvvdVqV2HjJCOA08xE9o9F5wifevnMEsYcxVk='; style-src 'sha256-JtMVT9SVdfKaI5AIqwqDO6BRUwyNaI6TnLac96brgWM='; img-src data:; connect-src __SYSTEMEQ_RELAY_ORIGIN__; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <!-- SystemEQ Stage 4B2A local QR page. Built offline by Scripts/build_qr_page.py from Web/QRMacPage. Upstream verified sources: stage2/secure-pairing.mjs d0b4ba7ca281e66434b82d945abffd97d5f62adf9b5ba2030313522a68634a05; stage3a/secure-link.mjs 0ae3ef4b66ef5ac370bce1b6cbd0ffd91f47a5f5f3b9ad0b5813797fcab567a4; stage3b/measurement-transfer.mjs 25dbb5e9e4e8f59a17122b5e0baad98fa54838ca6f7ff91de9acc1994fe9c669. Do not edit this generated file. -->
@@ -1783,7 +1783,7 @@ function waitForChannel(target, timeoutMs, signal) {
   });
 }
 
-function waitForEnvelope(client, type, after, maxPolls, signal) {
+function waitForEnvelope(client, type, after, maxPolls, signal, pollIntervalMs = 100) {
   return (async () => {
     let cursor = after;
     for (let poll = 0; poll < maxPolls; poll += 1) {
@@ -1797,7 +1797,8 @@ function waitForEnvelope(client, type, after, maxPolls, signal) {
         if (envelope.type !== type) throw pageFailure("unexpected-envelope");
         return envelope;
       }
-      await delay(100, signal);
+      const interval = typeof pollIntervalMs === "function" ? pollIntervalMs(poll) : pollIntervalMs;
+      await delay(interval, signal);
     }
     throw pageFailure("poll-limit");
   })();
@@ -2340,6 +2341,7 @@ async function run() {
     sessionId: bootstrap.relaySessionId,
     bearer: bootstrap.macBearer,
     role: ROLES.MAC,
+    maxRequests: 1500,
     signal: abortController.signal
   });
   const mailbox = await withTimeout(relay.read(0), 15000, "relay-readiness-timeout");
@@ -2399,7 +2401,14 @@ async function run() {
   await withTimeout(relay.send(offerEnvelope), 15000, "relay-send-timeout");
   pushEvent("offer-sent");
   if (abortController.signal.aborted) throw abortError();
-  const answerEnvelope = await waitForEnvelope(relay, "answer", 0, 200, abortController.signal);
+  const answerEnvelope = await waitForEnvelope(
+    relay,
+    "answer",
+    0,
+    1400,
+    abortController.signal,
+    poll => (poll < 10 ? 100 : 500)
+  );
   const answerView = await withTimeout(pairing.acceptAnswer(answerEnvelope), 15000, "answer-auth-timeout");
   if (abortController.signal.aborted) throw abortError();
   await withTimeout(pc.setRemoteDescription({type: "answer", sdp: answerView.sdp}), 15000, "remote-description-timeout");
