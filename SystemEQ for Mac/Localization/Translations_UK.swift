@@ -8,7 +8,7 @@ import Foundation
 enum UkrainianTranslations {
     static let strings: [LocalizedString: String] = [
         .mainWindowTitle: "SystemEQ для Mac",
-        .mainSubtitle: "Професійний Аудіо Еквалайзер",
+        .mainSubtitle: "Напівпрофесійний аудіоеквалайзер",
         .calibration: "Калібрування",
         .autoeqPresets: "Пресети AutoEQ",
         .personalized: "Персоналізований",
