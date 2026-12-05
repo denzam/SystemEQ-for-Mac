@@ -2,7 +2,7 @@ import {createMeasurementRegistry, createPhoneMeasurement, MEASUREMENT_LIMITS} f
 import {createPhoneSession, pairIsDirect, waitForOffer} from "./vendor/secure-link.mjs";
 import {createBrowserCaptureAdapter} from "./capture-adapter.mjs";
 
-const CAPTURE_DURATION_MS = 3890;
+const CAPTURE_DURATION_MS = 5500;
 const state = {
   phase: "starting",
   error: null,
@@ -643,7 +643,7 @@ async function startCapture() {
       latencyHint: "interactive"
     },
     expiryMs: Math.max(5000, Math.min(120000, session.pairing.expiresAt - Date.now())),
-    limits: {maxDurationMs: 5000}
+    limits: {maxDurationMs: 7000}
   });
   capture = adapter;
   try {
