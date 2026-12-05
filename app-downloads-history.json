@@ -270,6 +270,15 @@
       "homebrew": 435,
       "other": 3025,
       "total_all_assets": 7437
+    },
+    {
+      "date": "2026-12-05",
+      "total": 4531,
+      "dmg": 3784,
+      "zip": 295,
+      "homebrew": 452,
+      "other": 3198,
+      "total_all_assets": 7729
     }
   ]
 }
