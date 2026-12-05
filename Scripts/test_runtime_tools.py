@@ -1984,6 +1984,9 @@ final class PhoneServer {
     var stops = 0
     func stop() { stops += 1 }
 }
+struct QRCalibrationSessionController {
+    func resetForFeatureOff() async {}
+}
 final class CoreAudioEngine {
     static let shared = CoreAudioEngine()
     var filters: [NotchFilterConfig] = []
@@ -2067,6 +2070,7 @@ struct RoomView {
     let calibration = CalibrationEngine()
     let sineSweep = Sweep()
     let phoneServer = PhoneServer()
+    let qrCalibration = QRCalibrationSessionController()
     @State var appliedNotchFilters: [NotchFilterConfig] = []
     @State var isComparing = false
     @State var gainMatchOffset: Float = 0
