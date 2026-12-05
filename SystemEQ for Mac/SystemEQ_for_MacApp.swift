@@ -181,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let isTestHost: Bool
     private let launchAction: (() -> Void)?
     private let terminationAction: (() -> Void)?
+    var openMainWindow: (() -> Void)?
 
     override init() {
         isTestHost = TestHostRuntime.isActive
@@ -226,15 +227,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         guard !isTestHost else { return false }
-        if let main = sender.windows.first(where: { $0.identifier?.rawValue == "main" }) {
-            if main.isMiniaturized { main.deminiaturize(nil) }
-            main.makeKeyAndOrderFront(nil)
-            sender.activate(ignoringOtherApps: true)
-            return true
-        }
-        return WindowCoordinator.shared.focus(id: "main")
+        guard let openMainWindow else { return true }
+        openMainWindow()
+        return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -278,6 +275,7 @@ private struct IsolatedTestHostApp: App {
 
 struct SystemEQ_for_MacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var featureRegistry = FeatureRegistry.shared
     @StateObject private var audioRouter = AudioRouter.shared
     @StateObject private var audioEngine = AudioEngine.shared
@@ -295,6 +293,7 @@ struct SystemEQ_for_MacApp: App {
     }
 
     var body: some Scene {
+        let _ = appDelegate.openMainWindow = { [openWindow] in openWindow(id: "main") }
         Window("SystemEQ", id: "main") {
             MainWindowView()
                 .environmentObject(featureRegistry)
