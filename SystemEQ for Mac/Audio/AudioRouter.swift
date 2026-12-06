@@ -144,6 +144,7 @@ final class RoutingWakeRecovery {
 enum RoutingRequestReason: String, CaseIterable {
     case request
     case backendPreferenceChanged
+    case bufferPreferenceChanged
     case outputSelected
     case sampleRateChanged
     case systemOutputChanged
@@ -151,6 +152,22 @@ enum RoutingRequestReason: String, CaseIterable {
     case outputDisconnected
     case deviceRecovery
     case wake
+}
+
+enum NativeBufferChangePolicy {
+    static func shouldRestartNative(
+        isRoutingOwned: Bool,
+        activeBackend: ActiveAudioRoutingBackend,
+        backendPreference: AudioRoutingBackendPreference,
+        isMetadataRetryPending: Bool,
+        isWakeSuspended: Bool
+    ) -> Bool {
+        guard !isWakeSuspended else { return false }
+        if isRoutingOwned, activeBackend == .native {
+            return true
+        }
+        return isMetadataRetryPending && activeBackend != .blackHole && backendPreference != .blackHole
+    }
 }
 
 enum OutputVolumeTransfer {
@@ -865,6 +882,33 @@ public final class AudioRouter: ObservableObject {
         guard !isTestHost, preference != nativeBufferPreference else { return }
         preference.save(to: .standard)
         nativeBufferPreference = preference
+
+        let wasRetryPending = metadataRetry.isPending
+        guard NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: isRoutingOwned,
+            activeBackend: activeBackend,
+            backendPreference: backendPreference,
+            isMetadataRetryPending: wasRetryPending,
+            isWakeSuspended: wakeRecovery.isSuspended
+        ) else {
+            return
+        }
+
+        var handoff: BackendVolumeHandoff?
+        if activeBackend == .native,
+           let output = preferredOutputDevice(),
+           activeOutputUID == output.uid,
+           let volume = NativeVolumeControl.shared.volumeState(for: output.id) {
+            handoff = BackendVolumeHandoff(outputUID: output.uid, volume: volume)
+        }
+        let switched = enableEQRouting(
+            forceRestart: true,
+            reason: .bufferPreferenceChanged,
+            volumeHandoff: handoff
+        )
+        if wasRetryPending, switched || !metadataRetry.isPending {
+            AudioEngine.shared.resolveDeferredEnable(succeeded: switched)
+        }
     }
 
     func setBackendPreference(_ preference: AudioRoutingBackendPreference) {

@@ -6,7 +6,8 @@ import XCTest
 final class TestHostIsolationTests: XCTestCase {
     private let protectedKeys = [
         "lastPlayback.snapshot", "eqWasEnabled", "originalSystemOutputUID",
-        "originalDeviceSampleRates", "audioRoutingBackend", "hasCompletedSetup"
+        "originalDeviceSampleRates", "audioRoutingBackend", "hasCompletedSetup",
+        NativeBufferPreference.defaultsKey
     ]
 
     private func protectedDefaults() -> NSDictionary {
@@ -98,11 +99,13 @@ final class TestHostIsolationTests: XCTestCase {
         let before = protectedDefaults()
         let router = AudioRouter(isTestHost: true, installObservers: { _ in XCTFail("Unexpected observer") })
         let preference = router.backendPreference
+        let bufferPreference = router.nativeBufferPreference
         let device = AudioDevice(
             id: UInt32.max, name: "Isolated test device", uid: "test-only",
             isInput: true, isOutput: true
         )
         router.setBackendPreference(preference == .native ? .blackHole : .native)
+        router.setNativeBufferPreference(bufferPreference == .automatic ? .frames256 : .automatic)
         router.selectInputDevice(device)
         router.selectOutputDevice(device)
         await router.refreshDevices()
@@ -114,6 +117,7 @@ final class TestHostIsolationTests: XCTestCase {
         router.openBlackHoleDownload()
         router.openAudioMIDISetup()
         XCTAssertEqual(router.backendPreference, preference)
+        XCTAssertEqual(router.nativeBufferPreference, bufferPreference)
         XCTAssertNil(router.selectedInputDevice)
         XCTAssertNil(router.selectedOutputDevice)
         XCTAssertTrue(router.inputDevices.isEmpty)

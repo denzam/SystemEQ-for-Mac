@@ -282,6 +282,58 @@ final class NativeBufferPreferenceTests: XCTestCase {
             XCTAssertEqual(requests, expected)
         }
     }
+
+    func testBufferChangePolicyRestartsOnlyActiveOrPendingNative() {
+        XCTAssertTrue(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: true,
+            activeBackend: .native,
+            backendPreference: .automatic,
+            isMetadataRetryPending: false,
+            isWakeSuspended: false
+        ))
+        XCTAssertTrue(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: true,
+            activeBackend: .native,
+            backendPreference: .native,
+            isMetadataRetryPending: false,
+            isWakeSuspended: false
+        ))
+        XCTAssertTrue(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: false,
+            activeBackend: .none,
+            backendPreference: .automatic,
+            isMetadataRetryPending: true,
+            isWakeSuspended: false
+        ))
+        XCTAssertFalse(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: false,
+            activeBackend: .none,
+            backendPreference: .native,
+            isMetadataRetryPending: false,
+            isWakeSuspended: false
+        ))
+        XCTAssertFalse(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: true,
+            activeBackend: .blackHole,
+            backendPreference: .automatic,
+            isMetadataRetryPending: false,
+            isWakeSuspended: false
+        ))
+        XCTAssertFalse(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: true,
+            activeBackend: .native,
+            backendPreference: .native,
+            isMetadataRetryPending: false,
+            isWakeSuspended: true
+        ))
+        XCTAssertFalse(NativeBufferChangePolicy.shouldRestartNative(
+            isRoutingOwned: false,
+            activeBackend: .none,
+            backendPreference: .blackHole,
+            isMetadataRetryPending: true,
+            isWakeSuspended: false
+        ))
+    }
 }
 
 final class SampleRateNegotiationTests: XCTestCase {
