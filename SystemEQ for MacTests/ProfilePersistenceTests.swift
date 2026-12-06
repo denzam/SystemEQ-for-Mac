@@ -669,6 +669,176 @@ final class ProfilePersistenceTests: XCTestCase {
         }
     }
 
+    func testUpgradeFromLegacyAndV150FormatsPreservesProfilesAndAllowsEditing() async throws {
+        try await withStorage { url, defaults, engine in
+            let legacyID = UUID()
+            let v150RoomID = UUID()
+            let v150LoudnessID = UUID()
+            var legacyBands = [Float](repeating: 0, count: 31)
+            legacyBands[0] = 2.5
+            legacyBands[17] = -1.5
+            var v150Bands = [Float](repeating: 0, count: 31)
+            v150Bands[5] = 3.25
+            v150Bands[20] = -2.75
+
+            let legacyDict: [String: Any] = [
+                "id": legacyID.uuidString,
+                "name": "Legacy Pre-1.5",
+                "createdAt": 750_000_000.0,
+                "type": CalibrationType.equalLoudness.rawValue,
+                "bands": legacyBands.map(Double.init),
+                "notes": "From 1.4.x"
+            ]
+            let v150RoomDict: [String: Any] = [
+                "id": v150RoomID.uuidString,
+                "name": "Living Room v1.5.0",
+                "createdAt": 760_000_000.0,
+                "type": CalibrationType.roomCorrection.rawValue,
+                "bands": [Double](repeating: 0, count: 31),
+                "notes": "48kHz notch",
+                "notchFilters": [
+                    ["frequency": 118.5, "gain": -6.5, "q": 5.2],
+                    ["frequency": 236.0, "gain": -4.0, "q": 4.5]
+                ],
+                "overallGainDB": -1.5
+            ]
+            let v150LoudnessDict: [String: Any] = [
+                "id": v150LoudnessID.uuidString,
+                "name": "Headphones v1.5.0",
+                "createdAt": 765_000_000.0,
+                "type": CalibrationType.equalLoudness.rawValue,
+                "bands": v150Bands.map(Double.init),
+                "notes": "10-band curve",
+                "notchFilters": [],
+                "sourceBandMode": EQBandMode.tenBand.rawValue,
+                "overallGainDB": -2.0
+            ]
+
+            let upgradeData = try JSONSerialization.data(
+                withJSONObject: [legacyDict, v150RoomDict, v150LoudnessDict],
+                options: [.sortedKeys]
+            )
+            try upgradeData.write(to: url)
+
+            // Upgrade from v1.5.0 without activeCalibrationProfileID preserves all stored profiles and values
+            let upgraded = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await upgraded.waitForProfileLoad()
+
+            XCTAssertEqual(upgraded.profiles.count, 3)
+            let loadedLegacy = try XCTUnwrap(upgraded.profiles.first { $0.id == legacyID })
+            XCTAssertEqual(loadedLegacy.name, "Legacy Pre-1.5")
+            XCTAssertEqual(loadedLegacy.bands, legacyBands)
+            XCTAssertEqual(loadedLegacy.notes, "From 1.4.x")
+            XCTAssertTrue(loadedLegacy.notchFilters.isEmpty)
+            XCTAssertNil(loadedLegacy.sourceBandMode)
+            XCTAssertEqual(loadedLegacy.overallGainDB, 0)
+
+            let loadedRoom = try XCTUnwrap(upgraded.profiles.first { $0.id == v150RoomID })
+            XCTAssertEqual(loadedRoom.notchFilters.count, 2)
+            XCTAssertEqual(loadedRoom.notchFilters[0].frequency, 118.5, accuracy: 0.001)
+            XCTAssertEqual(loadedRoom.notchFilters[0].gain, -6.5, accuracy: 0.001)
+            XCTAssertEqual(loadedRoom.notchFilters[0].q, 5.2, accuracy: 0.001)
+            XCTAssertEqual(loadedRoom.overallGainDB, -1.5, accuracy: 0.001)
+
+            let loadedLoudness = try XCTUnwrap(upgraded.profiles.first { $0.id == v150LoudnessID })
+            XCTAssertEqual(loadedLoudness.sourceBandMode, .tenBand)
+            XCTAssertEqual(loadedLoudness.bands, v150Bands)
+            XCTAssertEqual(loadedLoudness.overallGainDB, -2.0, accuracy: 0.001)
+
+            // Normal editing and saving of a valid upgraded profile preserves all profiles
+            var draft = CalibrationProfileDraft(loadedRoom, locale: Locale(identifier: "en_US_POSIX"))
+            draft.name = "Living Room Edited"
+            draft.notes = "Updated notes"
+            draft.overallGainDB = -3.0
+            let edited = try XCTUnwrap(draft.updatedProfile)
+            let didSave = await upgraded.saveEditedProfile(edited)
+            XCTAssertTrue(didSave)
+
+            let reloaded = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await reloaded.waitForProfileLoad()
+            XCTAssertEqual(reloaded.profiles.map(\.id), [legacyID, v150RoomID, v150LoudnessID])
+            let reloadedRoom = try XCTUnwrap(reloaded.profiles.first { $0.id == v150RoomID })
+            XCTAssertEqual(reloadedRoom.name, "Living Room Edited")
+            XCTAssertEqual(reloadedRoom.notes, "Updated notes")
+            XCTAssertEqual(reloadedRoom.overallGainDB, -3.0, accuracy: 0.001)
+            XCTAssertEqual(reloadedRoom.notchFilters.count, 2)
+        }
+    }
+
+    func testMeasuredRoomProfileRejectsCorruptStorageWithoutSwitchingCorrection() async throws {
+        try await withStorage { url, defaults, engine in
+            let bytes = Data("{".utf8)
+            try bytes.write(to: url)
+            let calibration = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await calibration.waitForProfileLoad()
+            let active = CalibrationProfile(name: "Current", type: .roomCorrection)
+            calibration.activateProfile(active)
+
+            let measured = CalibrationProfile(name: "Measured", type: .roomCorrection)
+            XCTAssertFalse(calibration.saveAndActivateMeasuredRoomProfile(measured) {
+                XCTFail("Playback must not change when the profile was not saved")
+            })
+            XCTAssertEqual(calibration.activeProfile, active)
+            XCTAssertEqual(defaults.string(forKey: "activeCalibrationProfileID"), active.id.uuidString)
+            XCTAssertTrue(calibration.profiles.isEmpty)
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+    }
+
+    func testMeasuredRoomProfileWriteFailurePreservesActiveAndCanRetry() async throws {
+        try await withStorage { url, defaults, engine in
+            let previous = CalibrationProfile(name: "Measured", type: .roomCorrection)
+            try JSONEncoder().encode([previous]).write(to: url)
+            let calibration = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await calibration.waitForProfileLoad()
+            calibration.activateProfile(previous)
+            let backup = url.deletingLastPathComponent().appendingPathComponent("previous.json")
+            try FileManager.default.moveItem(at: url, to: backup)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            var measured = previous
+            measured.notchFilters = [.init(frequency: 125, gain: -4, q: 2)]
+
+            XCTAssertFalse(calibration.saveAndActivateMeasuredRoomProfile(measured) {
+                XCTFail("Playback must not change when the profile was not saved")
+            })
+            XCTAssertEqual(calibration.activeProfile, previous)
+            XCTAssertEqual(calibration.profiles, [previous])
+            calibration.flushProfileWrites()
+
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: backup, to: url)
+            var didPreparePlayback = false
+            XCTAssertTrue(calibration.saveAndActivateMeasuredRoomProfile(measured) {
+                didPreparePlayback = true
+                XCTAssertEqual(calibration.activeProfile, previous)
+                XCTAssertEqual(
+                    try? JSONDecoder().decode([CalibrationProfile].self, from: Data(contentsOf: url)),
+                    [measured]
+                )
+            })
+            XCTAssertTrue(didPreparePlayback)
+            XCTAssertEqual(calibration.activeProfile, measured)
+            XCTAssertEqual(calibration.profiles, [measured])
+            let saved = try JSONDecoder().decode([CalibrationProfile].self, from: Data(contentsOf: url))
+            XCTAssertEqual(saved, [measured])
+        }
+    }
+
+    func testMeasuredRoomProfileRejectsInvalidCorrectionWithoutWriting() async throws {
+        try await withStorage { url, defaults, engine in
+            let calibration = CalibrationEngine(eqEngine: engine, defaults: defaults, profilesURL: url)
+            await calibration.waitForProfileLoad()
+            let invalid = CalibrationProfile(name: "Measured", type: .roomCorrection, overallGainDB: .nan)
+
+            XCTAssertFalse(calibration.saveAndActivateMeasuredRoomProfile(invalid) {
+                XCTFail("Playback must not change when the profile was not saved")
+            })
+            XCTAssertNil(calibration.activeProfile)
+            XCTAssertTrue(calibration.profiles.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
     private func withStorage(_ test: (URL, UserDefaults, AudioEngine) async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ProfilePersistenceTests-" + UUID().uuidString)

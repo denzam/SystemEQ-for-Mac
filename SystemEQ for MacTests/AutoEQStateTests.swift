@@ -895,6 +895,27 @@ final class AutoEQStateTests: XCTestCase {
         }
     }
 
+    func testRestoreFlatPlaybackClearsAppliedBassAndCancelsPendingBassChange() async throws {
+        let harness = Harness()
+        let state = owner(harness)
+        try await importPreset(state)
+        state.setBassBoost(2)
+        XCTAssertTrue(state.apply())
+        state.setBassBoost(6)
+
+        harness.gains = harness.gains.map { _ in 0 }
+        harness.preamp = 0
+        state.restoreFlatPlayback()
+        let applyCount = harness.applyCount
+        try await Task.sleep(nanoseconds: 65_000_000)
+
+        XCTAssertNil(state.activePresetName)
+        XCTAssertEqual(state.bassBoost, 0)
+        XCTAssertEqual(state.preampDB, 0)
+        XCTAssertTrue(state.mapped.allSatisfy { $0.gain == 0 })
+        XCTAssertEqual(harness.applyCount, applyCount)
+    }
+
     func testSampleRateChangeRejectsLateImportAndDebounce() async throws {
         let harness = Harness()
         let gate = PreparationGate()

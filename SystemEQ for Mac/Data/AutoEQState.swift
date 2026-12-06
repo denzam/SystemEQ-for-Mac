@@ -458,6 +458,12 @@ final class AutoEQState: ObservableObject {
         restorePlayback(descriptorJSON: event.record?.descriptorJSON ?? "")
     }
 
+    func restoreFlatPlayback() {
+        cancelPending()
+        appliedBassBoost = 0
+        restorePlayback(descriptorJSON: "")
+    }
+
     func restorePlayback(descriptorJSON: String? = nil) {
         let json = descriptorJSON ?? defaults.string(forKey: "lastAppliedPresetJSON") ?? ""
         appliedIdentity = json.data(using: .utf8).flatMap { try? JSONDecoder().decode(Identity.self, from: $0) }

@@ -684,6 +684,14 @@ public enum LocalizedString: String, CaseIterable {
     case qrCalibrationShowResult
     case qrCalibrationHideResult
     case qrCalibrationResultFormat
+    case qrCalibrationSummaryFormat
+    case qrCalibrationDeviationsTitle
+    case qrCalibrationSuggestedCorrections
+    case qrCalibrationNoPeaksFound
+    case qrCalibrationApplyToPreset
+    case qrCalibrationApplyToFlat
+    case qrCalibrationAppliedToPresetFormat
+    case qrCalibrationAppliedToFlatFormat
     case qrCalibrationStatusIdle
     case qrCalibrationStatusPreparing
     case qrCalibrationStatusWaiting

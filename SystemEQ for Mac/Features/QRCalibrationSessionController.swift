@@ -183,3 +183,108 @@ final class QRCalibrationSessionController: ObservableObject {
         return image
     }
 }
+
+enum QRCalibrationApplyTarget: Equatable {
+    case overCurrentPreset
+    case onFlatEQ
+}
+
+struct QRCalibrationBandDeviation: Equatable, Identifiable {
+    var id: Double {
+        frequencyHz
+    }
+
+    let frequencyHz: Double
+    let relativeDb: Double
+    let isPeak: Bool
+}
+
+enum QRCalibrationResultMapper {
+    static func deviations(from result: PhoneMicAnalysisResult) -> [QRCalibrationBandDeviation] {
+        zip(result.bandsHz, result.relativeDb).compactMap { frequency, gain in
+            guard frequency.isFinite, frequency > 0, gain.isFinite else { return nil }
+            return QRCalibrationBandDeviation(
+                frequencyHz: frequency,
+                relativeDb: gain,
+                isPeak: gain >= PhoneMicRoomAnalyzer.peakThresholdDb
+            )
+        }
+    }
+
+    static func resonances(
+        from suggestions: [PhoneMicSuggestion],
+        label: String
+    ) -> [ResonancePoint] {
+        validSuggestions(from: suggestions).map { item in
+            let severity: ResonancePoint.Severity = if item.excessDb >= 10 {
+                .extreme
+            } else if item.excessDb >= 7 {
+                .severe
+            } else if item.excessDb >= 5 {
+                .moderate
+            } else {
+                .mild
+            }
+            return ResonancePoint(
+                frequency: item.frequencyHz,
+                severity: severity,
+                description: String(format: "+%.1f dB (%@)", item.excessDb, label)
+            )
+        }
+    }
+
+    static func validSuggestions(from suggestions: [PhoneMicSuggestion]) -> [PhoneMicSuggestion] {
+        suggestions.filter { item in
+            guard item.frequencyHz.isFinite, item.frequencyHz > 0,
+                  item.excessDb.isFinite,
+                  item.recommendedGainDb.isFinite,
+                  item.qFactor.isFinite, item.qFactor > 0 else {
+                return false
+            }
+            return CalibrationProfile.NotchFilter(
+                frequency: Float(item.frequencyHz),
+                gain: Float(item.recommendedGainDb),
+                q: Float(item.qFactor)
+            ).isValid
+        }
+    }
+
+    static func notchFilters(
+        from suggestions: [PhoneMicSuggestion],
+        label: String
+    ) -> [NotchFilterConfig] {
+        validSuggestions(from: suggestions).map { item in
+            NotchFilterConfig(
+                frequency: item.frequencyHz,
+                gain: Float(item.recommendedGainDb),
+                q: Float(item.qFactor),
+                description: String(format: "%@ %d Hz", label, Int(item.frequencyHz))
+            )
+        }
+    }
+
+    static func roomProfile(
+        name: String,
+        notes: String,
+        filters: [NotchFilterConfig],
+        existing: CalibrationProfile?
+    ) -> CalibrationProfile? {
+        let notchItems = filters.map {
+            CalibrationProfile.NotchFilter(frequency: Float($0.frequency), gain: $0.gain, q: $0.q)
+        }
+        guard !notchItems.isEmpty, notchItems.allSatisfy(\.isValid) else { return nil }
+        if var updated = existing {
+            updated.notchFilters = notchItems
+            updated.notes = notes
+            return updated.isValid ? updated : nil
+        }
+        let created = CalibrationProfile(
+            name: name,
+            type: .roomCorrection,
+            bands: Array(repeating: 0.0, count: 31),
+            notes: notes,
+            notchFilters: notchItems
+        )
+        return created.isValid ? created : nil
+    }
+}

@@ -738,6 +738,45 @@ public final class CalibrationEngine: ObservableObject {
         }
     }
 
+    @MainActor
+    func saveAndActivateMeasuredRoomProfile(
+        _ profile: CalibrationProfile,
+        preparePlayback: () -> Void = {}
+    ) -> Bool {
+        guard didFinishLoadingProfiles, lastLoadSucceeded,
+              profile.type == .roomCorrection, profile.isValid else { return false }
+        let url = profilesURL
+        let state = profilePersistenceState
+        let saved = profilesQueue.sync {
+            guard !state.loadFailed else { return false }
+            var updated = state.profiles
+            if let index = updated.firstIndex(where: { $0.id == profile.id }) {
+                updated[index] = profile
+            } else {
+                updated.append(profile)
+            }
+            do {
+                try JSONEncoder().encode(updated).write(to: url, options: .atomic)
+                state.profiles = updated
+                state.needsWrite = false
+                return true
+            } catch {
+                dlog("Failed to save measured room profile: \(error)", level: .error, category: .calibration)
+                return false
+            }
+        }
+        guard saved else { return false }
+        preparePlayback()
+        guard activateProfile(profile) else { return false }
+        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[index] = profile
+        } else {
+            profiles.append(profile)
+        }
+        profilesRevision &+= 1
+        return true
+    }
+
     /// Delete profile
     public func deleteProfile(_ profile: CalibrationProfile) {
         profiles.removeAll { $0.id == profile.id }
@@ -752,14 +791,15 @@ public final class CalibrationEngine: ObservableObject {
     }
 
     /// Activate profile
-    public func activateProfile(_ profile: CalibrationProfile) {
+    @discardableResult
+    public func activateProfile(_ profile: CalibrationProfile) -> Bool {
         guard applyProfile(profile) else {
             DiagnosticEventStore.shared.record("calibration.activateFailed", details: [
                 "profile": profile.name,
                 "reason": "invalidProfile"
             ])
             dlog("Invalid calibration profile", category: .calibration)
-            return
+            return false
         }
         activeProfile = profile
         persistActiveProfileID(profile.id)
@@ -783,6 +823,7 @@ public final class CalibrationEngine: ObservableObject {
             "eqEnabled": eqEngine.coreAudioEngine.isEnabled ? "true" : "false"
         ])
         dlog("✅ Activated calibration profile: \(profile.name)", category: .calibration)
+        return true
     }
 
     public func deactivateProfile() {

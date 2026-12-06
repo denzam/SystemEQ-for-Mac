@@ -1417,6 +1417,11 @@ private final class Host {
     private func recordPlayback(_ rate: Int) {
         playbackRates.append(rate)
         recordTimeline("native", "playback-callback", detail: "\(rate)")
+        guard mode == "phone-page-production-e2e", let phoneView else { return }
+        phoneView.evaluateJavaScript("window.__qrFixturePlaySweep(); true;") { [weak self] _, error in
+            let event = error == nil ? "fixture-sweep-started" : "fixture-sweep-start-failed"
+            self?.recordTimeline("native", event)
+        }
     }
 
     private func startPhone(_ link: URL) {
@@ -1489,6 +1494,15 @@ private final class Host {
           configurable: true
         });
       } catch (error) {}
+      let playSweep = null;
+      Object.defineProperty(window, "__qrFixturePlaySweep", {
+        value() {
+          if (!playSweep) throw new Error("fixture-sweep-not-prepared");
+          const startSweep = playSweep;
+          playSweep = null;
+          startSweep();
+        }
+      });
       function mediaStream(constraints) {
         const rate = constraints && constraints.audio && constraints.audio.sampleRate === 44100 ? 44100 : 48000;
         const context = new AudioContext({sampleRate: rate});
@@ -1512,10 +1526,13 @@ private final class Host {
           }
           const source = context.createBufferSource();
           const destination = context.createMediaStreamDestination();
+          const idleSignal = context.createConstantSource();
+          idleSignal.offset.value = 0.00005;
+          idleSignal.connect(destination);
+          idleSignal.start();
           source.buffer = buffer;
-          source.loop = true;
           source.connect(destination);
-          source.start();
+          playSweep = () => source.start();
           return destination.stream;
         });
       }
@@ -1820,6 +1837,13 @@ private final class Host {
             pass = pass && state.redactedDescription == "completed"
             pass = pass && result?.sampleRate == rate && result?.bandsHz.count == 20
             pass = pass && analyzerDelta == 1 && playbackDelta == [rate]
+            let events = sessionTimeline()
+            if let playback = eventIndex("playback-callback", in: events),
+               let sweep = eventIndex("fixture-sweep-started", in: events) {
+                pass = pass && playback < sweep
+            } else {
+                pass = false
+            }
             pass = pass && closedDelta == 1 && counts.duplicates == 0 && counts.failures == 0
             pass = pass && bridgeClosed && !routeProbes.isEmpty
         } else if mode == "phone-page-connection-only" {

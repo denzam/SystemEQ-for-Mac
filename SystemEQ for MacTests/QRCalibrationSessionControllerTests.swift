@@ -288,3 +288,105 @@ final class QRCalibrationSessionControllerTests: XCTestCase {
         XCTFail("controller state timeout: \(controller.state.redactedDescription)")
     }
 }
+
+@MainActor
+final class QRCalibrationResultMapperTests: XCTestCase {
+    func testDeviationsMapsValidBandsMarksThresholdAndFiltersInvalidEntries() {
+        let result = PhoneMicAnalysisResult(
+            sampleRate: 48000,
+            durationSeconds: 5.5,
+            syncOffsetSeconds: 0.2,
+            peakLevel: 0.4,
+            clipped: false,
+            noiseFloorDbfs: -65,
+            signalRmsDbfs: -20,
+            snrDb: 45,
+            bandsHz: [63, 125, 250, 0, -100, .nan, 1000],
+            rawDb: Array(repeating: -10, count: 7),
+            relativeDb: [-2.1, 3.49, 3.5, 4.0, 5.0, 2.0, .infinity],
+            smoothedDb: Array(repeating: 0, count: 7),
+            suggestions: [],
+            warnings: []
+        )
+
+        let mapped = QRCalibrationResultMapper.deviations(from: result)
+        XCTAssertEqual(mapped, [
+            QRCalibrationBandDeviation(frequencyHz: 63, relativeDb: -2.1, isPeak: false),
+            QRCalibrationBandDeviation(frequencyHz: 125, relativeDb: 3.49, isPeak: false),
+            QRCalibrationBandDeviation(frequencyHz: 250, relativeDb: 3.5, isPeak: true)
+        ])
+    }
+
+    func testResonancesAndNotchFiltersHandleSeverityAndRejectInvalidSuggestions() {
+        let suggestions = [
+            PhoneMicSuggestion(frequencyHz: 63, excessDb: 4.2, recommendedGainDb: -3.5, qFactor: 4.0),
+            PhoneMicSuggestion(frequencyHz: 125, excessDb: 5.0, recommendedGainDb: -4.2, qFactor: 5.0),
+            PhoneMicSuggestion(frequencyHz: 250, excessDb: 7.0, recommendedGainDb: -5.5, qFactor: 6.0),
+            PhoneMicSuggestion(frequencyHz: 500, excessDb: 10.5, recommendedGainDb: -8.0, qFactor: 8.0),
+            PhoneMicSuggestion(frequencyHz: 0, excessDb: 6.0, recommendedGainDb: -4.0, qFactor: 4.0),
+            PhoneMicSuggestion(frequencyHz: 1000, excessDb: .nan, recommendedGainDb: -4.0, qFactor: 0),
+            PhoneMicSuggestion(frequencyHz: 1e40, excessDb: 5.0, recommendedGainDb: -3.0, qFactor: 4.0)
+        ]
+
+        let resonances = QRCalibrationResultMapper.resonances(from: suggestions, label: "QR")
+        XCTAssertEqual(resonances.map(\.frequency), [63, 125, 250, 500])
+        XCTAssertEqual(resonances.map(\.severity), [.mild, .moderate, .severe, .extreme])
+        XCTAssertEqual(resonances.first?.description, "+4.2 dB (QR)")
+
+        let validSuggestions = QRCalibrationResultMapper.validSuggestions(from: suggestions)
+        XCTAssertEqual(validSuggestions.map(\.frequencyHz), [63, 125, 250, 500])
+
+        let filters = QRCalibrationResultMapper.notchFilters(from: suggestions, label: "QR")
+        XCTAssertEqual(filters.map(\.frequency), [63, 125, 250, 500])
+        XCTAssertEqual(filters.map(\.gain), [-3.5, -4.2, -5.5, -8.0])
+        XCTAssertEqual(filters.map(\.q), [4.0, 5.0, 6.0, 8.0])
+    }
+
+    func testRoomProfileCreatesUpdatesAndRejectsEmptyOrInvalidFilters() {
+        let validFilter = NotchFilterConfig(frequency: 125, gain: -4.5, q: 5.0, description: "QR 125 Hz")
+
+        XCTAssertNil(
+            QRCalibrationResultMapper.roomProfile(name: "QR", notes: "empty", filters: [], existing: nil)
+        )
+
+        let invalidFilter = NotchFilterConfig(frequency: 125, gain: .nan, q: 0, description: "bad")
+        XCTAssertNil(
+            QRCalibrationResultMapper.roomProfile(name: "QR", notes: "bad", filters: [invalidFilter], existing: nil)
+        )
+
+        let created = QRCalibrationResultMapper.roomProfile(
+            name: "Room QR",
+            notes: "48000 Hz",
+            filters: [validFilter],
+            existing: nil
+        )
+        XCTAssertNotNil(created)
+        XCTAssertEqual(created?.type, .roomCorrection)
+        XCTAssertEqual(created?.bands.count, 31)
+        XCTAssertEqual(created?.notchFilters.count, 1)
+        XCTAssertEqual(created?.notchFilters.first?.frequency, 125)
+
+        var existing = CalibrationProfile(
+            name: "Existing Room",
+            type: .roomCorrection,
+            bands: Array(repeating: 1.5, count: 31),
+            notes: "old",
+            notchFilters: []
+        )
+        existing.overallGainDB = -2.0
+
+        let replacement = NotchFilterConfig(frequency: 250, gain: -5.0, q: 6.0, description: "QR 250 Hz")
+        let updated = QRCalibrationResultMapper.roomProfile(
+            name: "Ignored",
+            notes: "updated",
+            filters: [replacement],
+            existing: existing
+        )
+        XCTAssertEqual(updated?.id, existing.id)
+        XCTAssertEqual(updated?.name, "Existing Room")
+        XCTAssertEqual(updated?.bands, existing.bands)
+        XCTAssertEqual(updated?.overallGainDB, -2.0)
+        XCTAssertEqual(updated?.notes, "updated")
+        XCTAssertEqual(updated?.notchFilters.map(\.frequency), [250])
+    }
+}

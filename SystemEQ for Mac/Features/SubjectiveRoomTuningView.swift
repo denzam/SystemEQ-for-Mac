@@ -43,6 +43,9 @@ struct SubjectiveRoomTuningView: View {
     @ObservedObject private var featureRegistry = FeatureRegistry.shared
     @State private var isSpeakersOutput: Bool = true
     @State private var showQRResult = false
+    @State private var qrAppliedTarget: QRCalibrationApplyTarget?
+    @State private var qrAppliedFilterCount = 0
+    @State private var qrApplyFailed = false
 
     enum TuningTab: String, CaseIterable, FeatureTab, Identifiable {
         case tuning = "Tuning"
@@ -104,6 +107,12 @@ struct SubjectiveRoomTuningView: View {
             if !enabled {
                 Task { await qrCalibration.resetForFeatureOff() }
             }
+        }
+        .onChange(of: qrCalibration.result) { value in
+            showQRResult = value != nil
+            qrAppliedTarget = nil
+            qrAppliedFilterCount = 0
+            qrApplyFailed = false
         }
         .onChange(of: calibration.activeProfile) { _ in
             if isComparing, calibration.activeProfile != abComparisonProfile {
@@ -376,17 +385,122 @@ struct SubjectiveRoomTuningView: View {
             }
 
             if showQRResult, let result = qrCalibration.result {
-                Text(String(
-                    format: localization.localized(.qrCalibrationResultFormat),
-                    result.sampleRate,
-                    result.bandsHz.count
-                ))
-                .font(AppTypography.label)
-                .foregroundColor(.secondary)
+                qrMeasurementDetails(result)
             }
         }
         .padding(16)
         .viceNeonCard(cornerRadius: 10)
+    }
+
+    @ViewBuilder
+    private func qrMeasurementDetails(_ result: PhoneMicAnalysisResult) -> some View {
+        let deviations = QRCalibrationResultMapper.deviations(from: result)
+        let validSuggestions = QRCalibrationResultMapper.validSuggestions(from: result.suggestions)
+        let filters = QRCalibrationResultMapper.notchFilters(from: validSuggestions, label: "QR Room")
+
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(
+                format: localization.localized(.qrCalibrationSummaryFormat),
+                result.sampleRate,
+                deviations.count,
+                result.snrDb.isFinite ? result.snrDb : 0
+            ))
+            .font(AppTypography.label)
+            .foregroundColor(.secondary)
+
+            ForEach(result.warnings, id: \.self) { warning in
+                Text(warning)
+                    .font(AppTypography.labelSmall)
+                    .foregroundColor(.orange)
+            }
+
+            if !deviations.isEmpty {
+                Text(localization.localized(.qrCalibrationDeviationsTitle))
+                    .font(AppTypography.label)
+                    .fontWeight(.semibold)
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), spacing: 8)], spacing: 6) {
+                    ForEach(deviations) { band in
+                        HStack(spacing: 4) {
+                            Text(formatFrequencyLabel(band.frequencyHz))
+                                .font(AppTypography.labelSmall)
+                                .foregroundColor(.secondary)
+                            Spacer(minLength: 2)
+                            Text(String(format: "%+.1f dB", band.relativeDb))
+                                .font(AppTypography.mono)
+                                .fontWeight(band.isPeak ? .semibold : .regular)
+                                .foregroundColor(band.isPeak ? .orange : .primary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(band.isPeak ? Color.orange.opacity(0.14) : Color.secondary.opacity(0.08))
+                        )
+                    }
+                }
+            }
+
+            Text(localization.localized(.qrCalibrationSuggestedCorrections))
+                .font(AppTypography.label)
+                .fontWeight(.semibold)
+
+            if validSuggestions.isEmpty || filters.isEmpty {
+                Text(localization.localized(.qrCalibrationNoPeaksFound))
+                    .font(AppTypography.label)
+                    .foregroundColor(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(validSuggestions.enumerated()), id: \.offset) { _, suggestion in
+                        Text(String(
+                            format: "%@: %+.1f dB → %.1f dB (Q %.1f)",
+                            formatFrequencyLabel(suggestion.frequencyHz),
+                            suggestion.excessDb,
+                            suggestion.recommendedGainDb,
+                            suggestion.qFactor
+                        ))
+                        .font(AppTypography.labelSmall)
+                        .foregroundColor(.secondary)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button(localization.localized(.qrCalibrationApplyToPreset)) {
+                        applyQRCalibrationResult(result, target: .overCurrentPreset)
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button(localization.localized(.qrCalibrationApplyToFlat)) {
+                        applyQRCalibrationResult(result, target: .onFlatEQ)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+
+            if qrApplyFailed {
+                Text(localization.localized(.profileSaveFailed))
+                    .font(AppTypography.label)
+                    .foregroundColor(.red)
+            } else if let appliedTarget = qrAppliedTarget, qrAppliedFilterCount > 0 {
+                let formatKey: LocalizedString = appliedTarget == .onFlatEQ
+                    ? .qrCalibrationAppliedToFlatFormat
+                    : .qrCalibrationAppliedToPresetFormat
+                Text(String(format: localization.localized(formatKey), qrAppliedFilterCount))
+                    .font(AppTypography.label)
+                    .foregroundColor(.green)
+            }
+        }
+    }
+
+    private func formatFrequencyLabel(_ hz: Double) -> String {
+        guard hz.isFinite, hz > 0 else { return "—" }
+        if hz >= 1000 {
+            let kHz = hz / 1000.0
+            return kHz.truncatingRemainder(dividingBy: 1) == 0
+                ? "\(Int(kHz))k"
+                : String(format: "%.1fk", kHz)
+        }
+        return "\(Int(hz.rounded())) Hz"
     }
 
     private var qrCalibrationStatusText: String {
@@ -1213,6 +1327,24 @@ struct SubjectiveRoomTuningView: View {
         dlog("✅ Room calibration profile '\(profile.name)' saved successfully", category: .calibration)
     }
 
+    private func applyQRCalibrationResult(
+        _ result: PhoneMicAnalysisResult,
+        target: QRCalibrationApplyTarget
+    ) {
+        let appliedCount = applyRoomSuggestions(
+            result.suggestions,
+            label: "QR Room",
+            profileName: "QR Room Calibration",
+            notes: target == .onFlatEQ
+                ? "Applied from QR room measurement on Flat EQ"
+                : "Applied from QR room measurement over active preset",
+            qrTarget: target
+        )
+        qrApplyFailed = appliedCount == 0
+        qrAppliedTarget = qrApplyFailed ? nil : target
+        qrAppliedFilterCount = appliedCount
+    }
+
     private func applyPhoneCalibrationResult(
         suggestions: [PhoneMicSuggestion],
         measurementCount: Int
@@ -1222,68 +1354,78 @@ struct SubjectiveRoomTuningView: View {
             return false
         }
 
-        detectedResonances = suggestions.map { item in
-            let severity: ResonancePoint.Severity = if item.excessDb >= 10 {
-                .extreme
-            } else if item.excessDb >= 7 {
-                .severe
-            } else if item.excessDb >= 5 {
-                .moderate
-            } else {
-                .mild
-            }
-            return ResonancePoint(
-                frequency: item.frequencyHz,
-                severity: severity,
-                description: String(format: "+%.1f dB (Phone Mic)", item.excessDb)
-            )
-        }
-
-        appliedNotchFilters = suggestions.map { item in
-            NotchFilterConfig(
-                frequency: item.frequencyHz,
-                gain: Float(item.recommendedGainDb),
-                q: Float(item.qFactor),
-                description: String(format: "Phone Mic %d Hz", Int(item.frequencyHz))
-            )
-        }
-        applyNotchFilters()
-
-        let autoName = "Phone Mic Room Calibration"
-        let notchItems = appliedNotchFilters.map {
-            CalibrationProfile.NotchFilter(frequency: Float($0.frequency), gain: $0.gain, q: $0.q)
-        }
-        if let idx = calibration.profiles.firstIndex(where: { $0.name == autoName && $0.type == .roomCorrection }) {
-            var updated = calibration.profiles[idx]
-            updated.notchFilters = notchItems
-            updated.notes = "Auto-applied from phone mic (\(measurementCount) measurement(s))"
-            if updated.isValid {
-                calibration.profiles[idx] = updated
-                _ = calibration.updateProfile(updated)
-                calibration.activateProfile(updated)
-            }
-        } else {
-            let created = CalibrationProfile(
-                name: autoName,
-                type: .roomCorrection,
-                bands: Array(repeating: 0.0, count: 31),
-                notes: "Auto-applied from phone mic (\(measurementCount) measurement(s))",
-                notchFilters: notchItems
-            )
-            if created.isValid {
-                calibration.profiles.append(created)
-                _ = calibration.updateProfile(created)
-                calibration.activateProfile(created)
-            }
-        }
+        let appliedCount = applyRoomSuggestions(
+            suggestions,
+            label: "Phone Mic",
+            profileName: "Phone Mic Room Calibration",
+            notes: "Auto-applied from phone mic (\(measurementCount) measurement(s))"
+        )
+        guard appliedCount > 0 else { return false }
 
         phoneServer.statusMessage = String(
             format: localization.localized(.phoneMicStatusApplied),
-            appliedNotchFilters.count,
+            appliedCount,
             measurementCount
         )
-        dlog("📱 Auto-applied \(appliedNotchFilters.count) phone mic room filter(s)", category: .calibration)
+        dlog("📱 Auto-applied \(appliedCount) phone mic room filter(s)", category: .calibration)
         return true
+    }
+
+    private func applyRoomSuggestions(
+        _ suggestions: [PhoneMicSuggestion],
+        label: String,
+        profileName: String,
+        notes: String,
+        qrTarget: QRCalibrationApplyTarget? = nil
+    ) -> Int {
+        let validSuggestions = QRCalibrationResultMapper.validSuggestions(from: suggestions)
+        let resonances = QRCalibrationResultMapper.resonances(from: validSuggestions, label: label)
+        let filters = QRCalibrationResultMapper.notchFilters(from: validSuggestions, label: label)
+        let existing = calibration.profiles.first(where: { $0.name == profileName && $0.type == .roomCorrection })
+        guard let profile = QRCalibrationResultMapper.roomProfile(
+            name: profileName,
+            notes: notes,
+            filters: filters,
+            existing: existing
+        ) else {
+            return 0
+        }
+
+        if let qrTarget {
+            let applied = calibration.saveAndActivateMeasuredRoomProfile(profile) {
+                guard qrTarget == .onFlatEQ else { return }
+                let engine = AudioEngine.shared
+                let mode = engine.bandMode
+                let zeros = [Float](repeating: 0, count: mode.bandCount)
+                engine.restorePlayback(.init(mode: mode, gains: zeros, preamp: 0))
+                PresetPersistence.save(mode: mode, gains: zeros, preamp: 0, bassBoost: 0)
+                UserDefaults.standard.removeObject(forKey: "lastAppliedPresetJSON")
+                AutoEQState.shared.restoreFlatPlayback()
+            }
+            guard applied else { return 0 }
+        } else {
+            let existingIndex = calibration.profiles.firstIndex(where: { $0.id == profile.id })
+            let previousProfile = existingIndex.map { calibration.profiles[$0] }
+            if let existingIndex {
+                calibration.profiles[existingIndex] = profile
+            } else {
+                calibration.profiles.append(profile)
+            }
+            guard calibration.updateProfile(profile) else {
+                if let existingIndex, let previousProfile {
+                    calibration.profiles[existingIndex] = previousProfile
+                } else {
+                    calibration.profiles.removeAll { $0.id == profile.id }
+                }
+                return 0
+            }
+            calibration.activateProfile(profile)
+        }
+
+        detectedResonances = resonances
+        appliedNotchFilters = filters
+        applyNotchFilters()
+        return appliedNotchFilters.count
     }
 
     private func colorForSeverity(_ severity: ResonancePoint.Severity) -> Color {
