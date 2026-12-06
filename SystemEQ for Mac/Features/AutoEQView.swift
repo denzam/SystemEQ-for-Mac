@@ -136,6 +136,15 @@ struct AutoEQView: View {
         favoritesRepository.favorites
     }
     @State private var showFavorites: Bool = false
+    @State private var favoriteChoice: FavoriteChoice?
+
+    private struct FavoriteChoice: Identifiable {
+        let favorite: FavoritePreset
+        let candidates: [SearchCandidate]
+        var id: String {
+            favorite.id
+        }
+    }
 
     private let tenCenters: [Double] = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     private let thirtyOneCenters: [Double] = [
@@ -199,6 +208,9 @@ struct AutoEQView: View {
             }
         }
         .task(id: normalizedQuery) { await searchDebounced() }
+        .sheet(item: $favoriteChoice) { choice in
+            favoriteChoiceSheet(choice)
+        }
         .onDisappear {
             presetState.close()
             isSearching = false
@@ -273,6 +285,11 @@ struct AutoEQView: View {
                         HStack(spacing: AppSpacing.xs) {
                             if let source = presetState.activePresetSource {
                                 Text(source)
+                            }
+                            if let rig = activePresetMeasurementRig,
+                               rig != activePresetDisplayIdentity?.target {
+                                Text("•")
+                                Text(rig)
                             }
                             if let target = activePresetDisplayIdentity?.target {
                                 Text("•")
@@ -440,7 +457,8 @@ struct AutoEQView: View {
             if let identity = databaseService.displayIdentity(presetState.previewIdentity),
                identity != activePresetDisplayIdentity,
                let name = identity.name {
-                Text(name)
+                let rig = identity.path.flatMap { databaseService.measurementRig(for: $0) }
+                Text(rig.map { "\(name) · \($0)" } ?? name)
                     .font(AppTypography.bodySmall)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -1627,7 +1645,7 @@ struct AutoEQView: View {
     ) {
         guard presetState.isCurrent(request) else { return }
         do {
-            let imported = try databaseService.loadCanonical(headphoneID: headphoneID)
+            let imported = try databaseService.loadCanonical(headphoneID: headphoneID, path: candidate.path)
             let preset = imported.preset
             let name = candidate.display.components(separatedBy: " · ").first ?? candidate.display
             let source = !preset.author.isEmpty ? preset.author : preset.source
@@ -1790,6 +1808,10 @@ struct AutoEQView: View {
         databaseService.displayIdentity(presetState.appliedIdentity)
     }
 
+    private var activePresetMeasurementRig: String? {
+        activePresetDisplayIdentity?.path.flatMap { databaseService.measurementRig(for: $0) }
+    }
+
     private func toggleFavoriteForCandidate(_ candidate: SearchCandidate) {
         updateFavorites {
             try favoritesRepository.togglePath(
@@ -1846,6 +1868,57 @@ struct AutoEQView: View {
         }
     }
 
+    private func favoriteChoiceSheet(_ choice: FavoriteChoice) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            Text(localization.localized(.autoEQChooseFavoriteVariant))
+                .font(.headline)
+            Text(choice.favorite.name)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                    ForEach(choice.candidates) { candidate in
+                        Button {
+                            favoriteChoice = nil
+                            applyFavorite(choice.favorite, candidate: candidate)
+                        } label: {
+                            Text(candidate.display)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 230)
+
+            Button(localization.localized(.cancel)) {
+                favoriteChoice = nil
+            }
+            .keyboardShortcut(.cancelAction)
+        }
+        .padding(AppSpacing.lg)
+        .frame(width: 440)
+    }
+
+    private func applyFavorite(_ favorite: FavoritePreset, candidate: SearchCandidate) {
+        guard let id = databaseHeadphoneID(from: candidate),
+              let preset = try? databaseService.loadCanonical(headphoneID: id, path: candidate.path).preset
+        else {
+            searchError = localization.localized(.autoEQFavoriteUnavailable)
+            return
+        }
+        do {
+            guard try favoritesRepository.pin(favorite, to: candidate.path, target: preset.targetCurve) else {
+                searchError = localization.localized(.autoEQFavoriteUnavailable)
+                return
+            }
+        } catch {
+            dlog("Failed to save favorite variant: \(error)", category: .network)
+            searchError = localization.localized(.autoEQFavoriteSaveFailed)
+            return
+        }
+        importCandidate(candidate)
+    }
+
     private func loadFavorite(_ favorite: FavoritePreset) {
         // Custom-пресет: маємо повний текст, парсимо напряму
         if let raw = favorite.rawText, !raw.isEmpty {
@@ -1854,13 +1927,15 @@ struct AutoEQView: View {
         }
 
         if favorite.path.hasPrefix(Self.databaseCandidatePrefix) {
-            let candidate = SearchCandidate(
-                path: favorite.path,
-                name: "",
-                display: favorite.name,
-                isParametric: false
-            )
-            importCandidate(candidate)
+            switch databaseService.resolveFavorite(favorite) {
+            case let .resolved(candidate):
+                applyFavorite(favorite, candidate: candidate)
+            case let .choose(candidates):
+                searchError = nil
+                favoriteChoice = FavoriteChoice(favorite: favorite, candidates: candidates)
+            case .unavailable:
+                searchError = localization.localized(.autoEQFavoriteUnavailable)
+            }
         } else if offlineIndex.contains(where: { entry in
             entry.pathReadme?.contains(favorite.path) == true ||
                 entry.pathParametric?.contains(favorite.path) == true

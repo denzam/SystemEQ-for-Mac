@@ -119,6 +119,31 @@ class EQDatabaseBuilderTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone(), ("1",))
             self.assertEqual(db.execute("SELECT preamp_gain FROM presets").fetchone(), (-2.0,))
             self.assertEqual(db.execute("SELECT target_curve FROM presets").fetchone(), ("",))
+            self.assertEqual(db.execute("SELECT measurement_rig FROM presets").fetchone(), ("over-ear",))
+
+    def test_multiple_rigs_for_same_model_and_source_keep_distinct_rig_metadata(self):
+        second_dir = self.autoeq / "results/source/711 in-ear/Acme Model"
+        second_dir.mkdir(parents=True)
+        second_fixed = second_dir / "Acme Model FixedBandEQ.txt"
+        second_parametric = second_dir / "Acme Model ParametricEQ.txt"
+        second_fixed.write_text(self.fixed_text().replace("Preamp: -2 dB", "Preamp: -5 dB"))
+        second_parametric.write_text("Preamp: -5 dB\nFilter 1: ON PK Fc 2000 Hz Gain -2 dB Q 1.4\n")
+        second_entry = {
+            "brand": "Acme",
+            "model": "Model",
+            "source": "source",
+            "type": "711 in-ear",
+            "pathFixedBandEQ": str(second_fixed.relative_to(self.autoeq)),
+            "pathParametric": str(second_parametric.relative_to(self.autoeq)),
+        }
+        self.index.write_text(json.dumps([self.entry, second_entry]))
+        result = self.run_builder()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with closing(sqlite3.connect(f"file:{self.database}?mode=ro", uri=True)) as db:
+            rows = db.execute(
+                "SELECT measurement_rig, preamp_gain FROM presets ORDER BY measurement_rig"
+            ).fetchall()
+            self.assertEqual(rows, [("711 in-ear", -5.0), ("over-ear", -2.0)])
 
     def test_community_presets_are_searchable_and_preserve_their_source_filters(self):
         community = self.work / "CommunityPresets"

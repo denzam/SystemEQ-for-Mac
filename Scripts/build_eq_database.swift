@@ -155,6 +155,7 @@ class EQDatabaseBuilder {
             source TEXT NOT NULL,
             author TEXT NOT NULL,
             target_curve TEXT NOT NULL,
+            measurement_rig TEXT DEFAULT '',
             preamp_gain REAL NOT NULL,
             is_hand_crafted INTEGER DEFAULT 0,
             is_recommended INTEGER DEFAULT 0,
@@ -301,6 +302,7 @@ class EQDatabaseBuilder {
                     source: entry.source,
                     author: entry.source,
                     targetCurve: "",
+                    measurementRig: entry.type,
                     preampGain: preampGain,
                     isHandCrafted: isHandCrafted,
                     isRecommended: isHandCrafted
@@ -374,6 +376,7 @@ class EQDatabaseBuilder {
                 source: "community",
                 author: entry.author,
                 targetCurve: entry.name,
+                measurementRig: entry.type,
                 preampGain: Float(preamp),
                 isHandCrafted: true,
                 isRecommended: false
@@ -436,10 +439,19 @@ class EQDatabaseBuilder {
         return id
     }
     
-    private func insertPreset(headphoneId: Int, source: String, author: String, targetCurve: String, preampGain: Float, isHandCrafted: Bool, isRecommended: Bool) throws -> Int {
+    private func insertPreset(
+        headphoneId: Int,
+        source: String,
+        author: String,
+        targetCurve: String,
+        measurementRig: String,
+        preampGain: Float,
+        isHandCrafted: Bool,
+        isRecommended: Bool
+    ) throws -> Int {
         let sql = """
-        INSERT INTO presets (headphone_id, source, author, target_curve, preamp_gain, is_hand_crafted, is_recommended, date_created)
-        VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        INSERT INTO presets (headphone_id, source, author, target_curve, measurement_rig, preamp_gain, is_hand_crafted, is_recommended, date_created)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         """
         
         var statement: OpaquePointer?
@@ -452,9 +464,10 @@ class EQDatabaseBuilder {
         sqlite3_bind_text(statement, 2, source, -1, SQLITE_TRANSIENT)
         sqlite3_bind_text(statement, 3, author, -1, SQLITE_TRANSIENT)
         sqlite3_bind_text(statement, 4, targetCurve, -1, SQLITE_TRANSIENT)
-        sqlite3_bind_double(statement, 5, Double(preampGain))
-        sqlite3_bind_int(statement, 6, isHandCrafted ? 1 : 0)
-        sqlite3_bind_int(statement, 7, isRecommended ? 1 : 0)
+        sqlite3_bind_text(statement, 5, measurementRig, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_double(statement, 6, Double(preampGain))
+        sqlite3_bind_int(statement, 7, isHandCrafted ? 1 : 0)
+        sqlite3_bind_int(statement, 8, isRecommended ? 1 : 0)
         
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw NSError(domain: "Cannot insert preset", code: -1)

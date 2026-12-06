@@ -35,6 +35,7 @@ struct DatabasePreset: Identifiable {
     let source: String
     let author: String
     let targetCurve: String?
+    let measurementRig: String?
     let preampGain: Float
     let isHandCrafted: Bool
     let isRecommended: Bool
@@ -59,6 +60,7 @@ class EQDatabase {
 
     private var db: OpaquePointer?
     private var dbURL: URL?
+    private var presetsHasMeasurementRigColumn = false
 
     /// Indicates if database is available and ready for use
     var isAvailable: Bool {
@@ -99,6 +101,8 @@ class EQDatabase {
             return
         }
 
+        presetsHasMeasurementRigColumn = tableHasColumn("presets", column: "measurement_rig")
+
         // Get database stats
         let stats = getDatabaseStats()
         dlog(
@@ -110,6 +114,21 @@ class EQDatabase {
 
     deinit {
         sqlite3_close(db)
+    }
+
+    private func tableHasColumn(_ table: String, column: String) -> Bool {
+        guard let db else { return false }
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "PRAGMA table_info(\(table))", -1, &statement, nil) == SQLITE_OK else {
+            return false
+        }
+        defer { sqlite3_finalize(statement) }
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if columnText(statement, 1) == column {
+                return true
+            }
+        }
+        return false
     }
 
     /// Safe text-column reader: a NULL column returns "" instead of crashing
@@ -368,6 +387,9 @@ class EQDatabase {
 
     /// Get all presets for a headphone
     func getPresets(for headphoneId: Int) -> [DatabasePreset] {
+        let rigSelect = presetsHasMeasurementRigColumn
+            ? "CASE WHEN instr(p.measurement_rig, char(0)) > 0 THEN NULL ELSE NULLIF(trim(p.measurement_rig, char(9, 10, 11, 12, 13, 32)), '') END AS measurement_rig"
+            : "NULL AS measurement_rig"
         let sql = """
         WITH candidates AS (
             SELECT p.id, p.headphone_id,
@@ -377,6 +399,7 @@ class EQDatabase {
                         THEN h.source ELSE p.author END AS author,
                    CASE WHEN instr(p.target_curve, char(0)) > 0 THEN NULL
                         ELSE NULLIF(trim(p.target_curve, char(9, 10, 11, 12, 13, 32)), '') END AS stored_target,
+                   \(rigSelect),
                    p.preamp_gain, p.is_hand_crafted, p.is_recommended
             FROM presets p
             JOIN headphones h ON h.id = p.headphone_id
@@ -385,14 +408,16 @@ class EQDatabase {
         SELECT id, headphone_id, source, author,
                CASE WHEN source != 'community' AND stored_target = '\(AppConstants.EQ.defaultTarget)'
                     THEN NULL ELSE stored_target END AS target_curve,
-               preamp_gain, is_hand_crafted, is_recommended
+               preamp_gain, is_hand_crafted, is_recommended, measurement_rig
         FROM candidates
         ORDER BY is_recommended DESC, is_hand_crafted DESC,
                  CASE WHEN author = 'oratory1990' THEN 0 ELSE 1 END,
                  CASE WHEN target_curve IS NULL THEN 2
                       WHEN source != 'community' AND (target_curve LIKE '%JM-1%' OR target_curve LIKE '%JM1%') THEN 0
                       ELSE 1 END,
-                 source
+                 source,
+                 COALESCE(measurement_rig, '') ASC,
+                 COALESCE(target_curve, '') ASC
         """
 
         var statement: OpaquePointer?
@@ -401,25 +426,29 @@ class EQDatabase {
         }
         defer { sqlite3_finalize(statement) }
 
-        sqlite3_bind_int(statement, 1, Int32(headphoneId))
+        guard sqlite3_bind_int(statement, 1, Int32(headphoneId)) == SQLITE_OK else { return [] }
 
         var presets: [DatabasePreset] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        var status = sqlite3_step(statement)
+        while status == SQLITE_ROW {
             let storedTarget = columnText(statement, 4).trimmingCharacters(in: .whitespacesAndNewlines)
+            let storedRig = columnText(statement, 8).trimmingCharacters(in: .whitespacesAndNewlines)
             let preset = DatabasePreset(
                 id: Int(sqlite3_column_int(statement, 0)),
                 headphoneId: Int(sqlite3_column_int(statement, 1)),
                 source: columnText(statement, 2),
                 author: columnText(statement, 3),
                 targetCurve: storedTarget.isEmpty ? nil : storedTarget,
+                measurementRig: storedRig.isEmpty ? nil : storedRig,
                 preampGain: Float(sqlite3_column_double(statement, 5)),
                 isHandCrafted: sqlite3_column_int(statement, 6) == 1,
                 isRecommended: sqlite3_column_int(statement, 7) == 1
             )
             presets.append(preset)
+            status = sqlite3_step(statement)
         }
 
-        return presets
+        return status == SQLITE_DONE ? presets : []
     }
 
     /// Get recommended preset for headphone

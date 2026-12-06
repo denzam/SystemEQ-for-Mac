@@ -1,0 +1,749 @@
+{
+  "releases": [
+    "v1.4.2",
+    "v1.4.4",
+    "v1.5.0"
+  ],
+  "signatures": {
+    "database:QXVyaWN1bGFyZXMgQXJnZW50aW5h:S2l3aQ==:RWFycyBLRTQ=": {
+      "": "5e0d43c12e28f9395cdf56f481f67d078fd59d23f1dd12868f2c9ca313eec52e",
+      "JM-1 with Harman filters": "5e0d43c12e28f9395cdf56f481f67d078fd59d23f1dd12868f2c9ca313eec52e"
+    },
+    "database:Y3JpbmFjbGU=:N0h6:RXRlcm5hbA==": {
+      "": "68afab3df0b734f2e52917ee8b10b7103d064cd28a86ba3ed89856e15d18576c",
+      "JM-1 with Harman filters": "68afab3df0b734f2e52917ee8b10b7103d064cd28a86ba3ed89856e15d18576c"
+    },
+    "database:Y3JpbmFjbGU=:N0h6:U2Fsbm90ZXMgWmVybw==": {
+      "": "e38593e21541f8fe93a86e787a8666f7441e467b83e75b77cfe94aaf270ce8c2",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:N0h6:eCBDcmluYWNsZSBaZXJvIDI=": {
+      "": "f358a25f35df5dcd6721372738f0a9a9df066da07468058cce4c5b37fda48b28",
+      "JM-1 with Harman filters": "f358a25f35df5dcd6721372738f0a9a9df066da07468058cce4c5b37fda48b28"
+    },
+    "database:Y3JpbmFjbGU=:NjQ=:QXVkaW8gTmlvIChtMjAgQXBleCBtb2R1bGUp": {
+      "": "ba56ce47b701dc1c1c2f404c974ba9b7e7aa6db8801dc22bdfcecd3bcab4a338",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:Q2F0:RWFyIEF1ZGlvIE1pYQ==": {
+      "": "f2f1bbebc0581b5a743058fb921ed18979fb730bd19e3571be095d35d69c38ac",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:Q2FtcGZpcmU=:QXVkaW8gQ2FzY2FkZQ==": {
+      "": "3c484adf41002c84d4e832c08a554b46314f6b0bef3c16ed1d48050e877b0258",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QVVORQ==:SmFzcGVy": {
+      "": "5c3480654313d04d98c98814ec0e4a920881263e4df41483fc8d0a2578de4769",
+      "JM-1 with Harman filters": "5c3480654313d04d98c98814ec0e4a920881263e4df41483fc8d0a2578de4769"
+    },
+    "database:Y3JpbmFjbGU=:QWJ5c3M=:RGlhbmEgUGhp": {
+      "": "215a235ac39c0e2bfbd390ed284fe0307a87bc1daf4ec4583ae030c90aa66fae",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QWxjbGFpcg==:U3R1ZGlvNA==": {
+      "": "ebe9814cad14d5dc262bbc818be2a09d259baad30f040d110ee359cc6f7dd905",
+      "JM-1 with Harman filters": "f43b5ff04f6afbee3b90a5a4cdb06669930cfd0a926d67a50281bdef21480946"
+    },
+    "database:Y3JpbmFjbGU=:QWxwaGE=:JiBEZWx0YSBLUzM=": {
+      "": "15e69fde3af06414b73ab83f29c3cef74d745429e7ea9eac7c6bd6b3de9efc0e",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QXVkZXpl:RXVjbGlk": {
+      "": "4744c6518ec6ba91a8a7185a50e9c09bdcdaeeb793ecbff61f2f127fed9a3bcb",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QXVkZXpl:TENELTE=": {
+      "": "a4eca64c40ee815b2bcd5d3f9b576897d4e3c9607d5a58bca4916d63b20e1f1e",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QXVkZXpl:TENELTI0": {
+      "": "d5a45eebc707e713dbb3eb8f0ad527580f03f3517b38d2c919d4bbe799039141",
+      "JM-1 with Harman filters": "8bffa631bad2840c350a3a9b55c346420c74f0fb15247fedf1df6d784d9bd921"
+    },
+    "database:Y3JpbmFjbGU=:QXVkZXpl:TENELTIgQ2xhc3NpYw==": {
+      "": "659d8bc161259a2040d979efcb82d0440ad6205250798a640fd85298af636448",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QXVkZXpl:TENELTIgQ2xvc2VkIEJhY2s=": {
+      "": "540781f4c91ea88e90d98f03d78fdf3b1265cae7bf4c13d7152f7845c356d8ab",
+      "JM-1 with Harman filters": "8bf1591c2ec4e5341ebf31b1dc2649f498d27c62be297ff0320b22e5e565c550"
+    },
+    "database:Y3JpbmFjbGU=:QXVkZXpl:TENELTQ=": {
+      "": "99e7311ad983ed3394fc769de463bad9ef436147e9c7e7a0381bd9c1bf1de397",
+      "JM-1 with Harman filters": "99e7311ad983ed3394fc769de463bad9ef436147e9c7e7a0381bd9c1bf1de397"
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW8tVGVjaG5pY2E=:QVRILU01MHg=": {
+      "": "4b8a7dc3b32a0d09d2d2f26a21f1e3803f53e6315a72e53de723152d9de0912e",
+      "JM-1 with Harman filters": "707af50b105d5c6f009dcf49b36ffb3caf0ceec31b057bffca69586114aa343d"
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW8tVGVjaG5pY2E=:QVRILUE5OTBa": {
+      "": "8b9986023c75ce945a96611977d79c50d597f09991b5d69524f55750e648f49f",
+      "JM-1 with Harman filters": "3fe33c23b4a2742d96021db2baaa409391860a1fb298c3a2f429c49d1b77baa7"
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW8tVGVjaG5pY2E=:QVRILUFEWDUwMDA=": {
+      "": "42d47a53f9c453a1db0519d41b0648c91cf049c478ee1224b2f0bd52e54c8883",
+      "JM-1 with Harman filters": "42d47a53f9c453a1db0519d41b0648c91cf049c478ee1224b2f0bd52e54c8883"
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW8tVGVjaG5pY2E=:QVRILVI3MHg=": {
+      "": "1073e2cb7ef0c611e833c16869bed9dd473a5b0a1a785f3afd388ff727d0f552",
+      "JM-1 with Harman filters": "1073e2cb7ef0c611e833c16869bed9dd473a5b0a1a785f3afd388ff727d0f552"
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW9zZW5zZQ==:QVE0": {
+      "": "e81145718fdeb65ed076e133c292de40bec2d8141ec9aa7e113ba56d512904ad",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW9zZW5zZQ==:QVE3": {
+      "": "357a4ebc9498d99aee3e6df58f81da52060a1cddabda0c3093ae4b00781b890e",
+      "JM-1 with Harman filters": "357a4ebc9498d99aee3e6df58f81da52060a1cddabda0c3093ae4b00781b890e"
+    },
+    "database:Y3JpbmFjbGU=:QXVkaW9zZW5zZQ==:QVEz": {
+      "": "b529508fd8181ddc5b1a9a6b68e3ebfe34dd99cbf73f7f270429b20bb20ff7ff",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QXVyZQ==:QXVkaW8gRWxpeGly": {
+      "": "cb6369e7bd7acac44a3362560a8098fe4aa1a07fbe2f1019e52b3a145762faf3",
+      "JM-1 with Harman filters": "cb6369e7bd7acac44a3362560a8098fe4aa1a07fbe2f1019e52b3a145762faf3"
+    },
+    "database:Y3JpbmFjbGU=:QXlh:U2lyZW4=": {
+      "": "1e979345527bbc26208bdebe54883672f92a164184211660f1fce8f3f96b9b4b",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QkdWUA==:RE03": {
+      "": "09ef3b3b54b3628571481ddbd65a096adf4ff291cc5ccdfd800e5a5c73c4f8c9",
+      "JM-1 with Harman filters": "09ef3b3b54b3628571481ddbd65a096adf4ff291cc5ccdfd800e5a5c73c4f8c9"
+    },
+    "database:Y3JpbmFjbGU=:QkdWUA==:RE4z": {
+      "": "a4c066b54b22c0f4e21095bbfc6e7ea19a9103838045f413f995cceb39bdcffa",
+      "JM-1 with Harman filters": "1053954e4776471b618104b86391955058e2fab0cb636ec2619dba5c4b1e2465"
+    },
+    "database:Y3JpbmFjbGU=:QkdWUA==:RFMxIFBybw==": {
+      "": "656a7c82ab3115a8aa7ba2629c6aa6338b052f4d5af3f8d6bebab9da6d9f453b",
+      "JM-1 with Harman filters": "656a7c82ab3115a8aa7ba2629c6aa6338b052f4d5af3f8d6bebab9da6d9f453b"
+    },
+    "database:Y3JpbmFjbGU=:QkxPTg==:QjIw": {
+      "": "c73535c2f629ff7f4cc45f5a3a964f1270804895ff9ca66fb60a76af9fca2ca9",
+      "JM-1 with Harman filters": "a7fd585aadf89055e35804c4ec434d57d0fbd7e269e266261be11532b09a830b"
+    },
+    "database:Y3JpbmFjbGU=:QkxPTg==:QkwtMDM=": {
+      "": "0c1f780e3c593c0ac381e8937c7370bb37a69b62da7d3edc2c46522d5982ffab",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QkxPTg==:QkwtMDU=": {
+      "": "bce7a691e14e1e07b6db63bfc3bc351fb3630148f7f92075d7ed1dcbb4942aae",
+      "JM-1 with Harman filters": "97b16a4692bc315c1a1424f8f96628b9c9ba776657daa905c21246a2530b2ade"
+    },
+    "database:Y3JpbmFjbGU=:QkxPTg==:QkwtTWF4": {
+      "": "20136dc1fa6a1841fb496a5335fadc571aa63063613dc4d6634d95ccda54c019",
+      "JM-1 with Harman filters": "20136dc1fa6a1841fb496a5335fadc571aa63063613dc4d6634d95ccda54c019"
+    },
+    "database:Y3JpbmFjbGU=:QlFFWVo=:QXV0dW1uICh0cmVibGUgZmlsdGVyKQ==": {
+      "": "829d57ad3f0fc3969574b2b398c61f85e2c0ad5ed841df0f1116abec2ea2ec2b",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QlFFWVo=:QXV0dW1uIChiYXNzIGZpbHRlcik=": {
+      "": "f780f9e7ed6d8bb5bb5211dae288f6e6888d6fb56f13a264cadec7ba1a07e126",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QlFFWVo=:QXV0dW1uIChub3JtYWwgZmlsdGVyKQ==": {
+      "": "d5a38f118e2e889d9ce5eac1b48b9a5c1217cf777c1a3d1d8b286db4228d0a8c",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QlFFWVo=:U3VtbWVy": {
+      "": "97c5a1491224c16324825627e1f56419df143ea9a2995977c3d3dbf64ef41785",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:QmluYXJ5:QWNvdXN0aWNzIHggR2l6YXVkaW8gQ2hvcGlu": {
+      "": "f2738f5959cc87f0936612ca24d263c73756d8ff7e05df255cb5d0a0f7e557a2",
+      "JM-1 with Harman filters": "8736425a50db6a1e36979d51d92cfd5f74e88ccbfbcfe8c50bad3cbd89dc21c3"
+    },
+    "database:Y3JpbmFjbGU=:R2Vlaw==:V29sZCBHSzEw": {
+      "": "39233e4d3e3b0d6048606e9fe59d9c322905528f3d4a8d34eb57ffbf09590dd9",
+      "JM-1 with Harman filters": "39233e4d3e3b0d6048606e9fe59d9c322905528f3d4a8d34eb57ffbf09590dd9"
+    },
+    "database:Y3JpbmFjbGU=:RFVOVQ==:REs0MDAx": {
+      "": "70c9213f5cfa3d785a8413a69a5cad1ec590be30cebd662da3ee018539c77f91",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RFVOVQ==:RVNUIDExMg==": {
+      "": "8b7beeb2938a78cfd55917fc60a4c8229735ab9174ced9ac90d1fee6e024b030",
+      "JM-1 with Harman filters": "8b7beeb2938a78cfd55917fc60a4c8229735ab9174ced9ac90d1fee6e024b030"
+    },
+    "database:Y3JpbmFjbGU=:RFVOVQ==:S2ltYQ==": {
+      "": "bb9f9343ab16b9a968636116661e2bb98066345abad9d8b523e28f774d67f52b",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RFVOVQ==:WmVu": {
+      "": "47fd76759e9b461e1921a5775368b65086578abfc3a427fd8a9ea06938ae792f",
+      "JM-1 with Harman filters": "fb055c3e8f0889c984aac3e93cfb8370a85962b846691b2b5e08e5d5e81fb2e4"
+    },
+    "database:Y3JpbmFjbGU=:RGV0aG9ucmF5:VGVuZGVyIEk=": {
+      "": "4652c89b4085dfd9581d099258c49c93cafee9300208ce6482d27ff8fb201a39",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:Rm9jYWw=:Q2xlYXI=": {
+      "": "0296772ea8edc912cd2b9d25e5e797c1c6853867cda337dbb33f7b220064bea1",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:Rm9jYWw=:RWxlYXI=": {
+      "": "d5da3d05d6bc7b7f82ce525ac81ee9a5c7387de7bdf45acdee4b0b21d3ec9af1",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:Rm9jYWw=:U3RlbGxpYQ==": {
+      "": "087927a13228c0fef19379008eaa62025594f64c640b798a5d3be69edf456b43",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:Rm9jYWw=:VXRvcGlh": {
+      "": "264e1157407fd26a8122e66d6e5fbf1398cb155330eba0878188cb3ab4ed1c79",
+      "JM-1 with Harman filters": "cb2b497f22ff0943397cca23140642d84292dfdb392447ba1a22659cbc2dd24c"
+    },
+    "database:Y3JpbmFjbGU=:RmF0ZnJlcQ==:TWFlc3RybyBNaW5p": {
+      "": "eb68742b678e8a75a25497d2fc1fd581dcaedef19d9ccb496d0551a161223826",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmF0ZnJlcQ==:U2NhcmxldCBNaW5p": {
+      "": "c1aba1f856fc3793285c327dfe8feed6ec19a2dd4050fc6fcc0ee7e827d7fb60",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmVhcmxlc3M=:QXVkaW8gRGF3bg==": {
+      "": "2d438b26d38d2e83c22cc1b0e851a1bf09af13c649c48bd1df1206271e52ddb7",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:RUgz": {
+      "": "36f15641275af46d32f6a084be312399fb93c58a135402c1d5c096170b403ba8",
+      "JM-1 with Harman filters": "36f15641275af46d32f6a084be312399fb93c58a135402c1d5c096170b403ba8"
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg1cw==": {
+      "": "8f283605c0d5d46b162b6c133fa8eaeda03b95d7a3683c0e9645560a82f8e817",
+      "JM-1 with Harman filters": "314d0b7fd9edcf7d77cf725e8cc5e3e1537e00f9602e7bd710e7ecc33b9bfa51"
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg1cyAob24tb2ZmLW9mZik=": {
+      "": "af1c243370b2daf8768e7c1c67483e2bc102ba58bc7ae340c3cd48869ef5f13b",
+      "JM-1 with Harman filters": "d1fd6ba477e7d84b6a97ffe68ce53d6c54bea87a742cbdf2926954197a8b75e8"
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg1cyAob2ZmLW9mZi1vbik=": {
+      "": "d65682ed3931c6bf2b5fecc65845100637b77a83980fd98d25c8a3d7bdc9eff8",
+      "JM-1 with Harman filters": "d65682ed3931c6bf2b5fecc65845100637b77a83980fd98d25c8a3d7bdc9eff8"
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg1cyAob2ZmLW9uLW9mZik=": {
+      "": "fd21ea3005c1da5f0c27d63e437ceb9ab2ce10da4526e09b983a2793ee24e0ed",
+      "JM-1 with Harman filters": "c0b842efa6c57d665ed8491a0cb0e4ccef137d922e0474a5e16399b0e09704d9"
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg5IChibGFjayBmaWx0ZXIp": {
+      "": "3999d9a970203943edf4077b7bce378fb0a2c8a6f04ab90c66937ba1879522cd",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg5IChncmVlbiBmaWx0ZXIp": {
+      "": "1b1976927ce305cc4b635273358a562baa4842862f17bcbebab6e711035b2999",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkg5IChyZWQgZmlsdGVyKQ==": {
+      "": "c0b188ac28ad02b85a82c5539c0d332cc7c86fcef822fae15b27ede226f70c1d",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:Rkgz": {
+      "": "ebf7f61974f0d7507072b5431c3c3b4bc0dd377f041c8be6c91d251b016aacf3",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmlpTw==:RkhFIEVjbGlwc2U=": {
+      "": "2c30ce6347400b96a639c3f7f9e3c26888a75df7073bfe3a57b1ed3f0e5fefc0",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:RmluYWw=:QXVkaW8gRDgwMDA=": {
+      "": "470c4d051a457353a1d9287ce8eb56a79f284ed5c0d479df8983e1050c6f3416",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:S0JFQVI=:TmVvbg==": {
+      "": "a48a67c90781486f79bea6b99ce6b1e3c87e5388f54d6ed3881ec9ff428b8c27",
+      "JM-1 with Harman filters": "b14abd52e3d6bb2ffcff3af035b8543ff3030812544ad87c640f83ccfa8dec18"
+    },
+    "database:Y3JpbmFjbGU=:S1o=:QVMxMA==": {
+      "": "947ac15e7353dfe29dbe14542339974c40d5ef7eeecfe603ed6788876aff2191",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:S1o=:QVNG": {
+      "": "0b7ce4f059337f7665d4c3cccd39753fdab566452369099fc664ee244c9595d9",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:S1o=:QVNY": {
+      "": "ea23400ef6812e6412e823b9b278248fd211a776d8dae9ffe912005fe1a815b8",
+      "JM-1 with Harman filters": "ea23400ef6812e6412e823b9b278248fd211a776d8dae9ffe912005fe1a815b8"
+    },
+    "database:Y3JpbmFjbGU=:S1o=:WkFY": {
+      "": "0507d165b7703b9602efe89fa5e3dffc27277e6cdbcf800ebb229772fe097180",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:S1o=:WlMxMCBQcm8=": {
+      "": "e6d1750882456f56b33279c6cb501d860f1f0b140af77e8155c116e522403730",
+      "JM-1 with Harman filters": "16f6084c739cb5474f5c1560d2e39b1bf5db8d4a9b5d986c6bee1abd4bc1bf5b"
+    },
+    "database:Y3JpbmFjbGU=:S2l3aQ==:RWFycyBPcmNoZXN0cmE=": {
+      "": "2e57cc8521690e741c13fa7bc31fe940ce78fedea278c7505e17bacdcf00c6ae",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:S2xpcHNjaA==:SGVyaXRhZ2UgSFAtMw==": {
+      "": "9959f6a3f53e870102a35e5bfbc169230d7c7e68e0ac79939a3f5679f9bac379",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:SEVERA==:SEVERHBob25l": {
+      "": "e8d0da0d17a046db6228ca38542d1335ec66f9da351a1eb61fa6ba0f3ddb730e",
+      "JM-1 with Harman filters": "e8d0da0d17a046db6228ca38542d1335ec66f9da351a1eb61fa6ba0f3ddb730e"
+    },
+    "database:Y3JpbmFjbGU=:SElGSU1BTg==:QW5hbmRh": {
+      "": "a82ab3b74bb20e0709d70bac34223535c30ac404fc99a418febc37962949f91a",
+      "JM-1 with Harman filters": "a82ab3b74bb20e0709d70bac34223535c30ac404fc99a418febc37962949f91a"
+    },
+    "database:Y3JpbmFjbGU=:SElGSU1BTg==:QXJ5YQ==": {
+      "": "662e30d83789b7ba8d5f022a65d636fe9e582527f192fef488c0e2be7df02b38",
+      "JM-1 with Harman filters": "376549a41eaded7a38dd653040c5eeb3bf89025787cd01695b7e72eda3d71b40"
+    },
+    "database:Y3JpbmFjbGU=:SElGSU1BTg==:SEU1c2U=": {
+      "": "f8f93d396d29ceef5f737c14fbbe08bff4779b7f313c93aa3b6c6b38ef1e16b4",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:SElGSU1BTg==:SEUxMDAwIFYx": {
+      "": "bf1130be85ddd6b1c564190a0e2b0caaba93cd1362d67dc69acf8d0da0879ae5",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:SGFybW9uaWNEeW5l:SGVsaW9z": {
+      "": "7cc277309eb88552fdb9a7b5dc86c7dc8e47b74730f770fe85d98e3d7400e326",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:SGFybW9uaWNEeW5l:UC5ELjE=": {
+      "": "49f185f36b082e9bf47a9d81201b65558b43d5813a2e63dd5cd630f6a43b94af",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:SXRzZml0:TGFiIEZ1c2lvbg==": {
+      "": "4196ebd3effe9dd0fe2851e2027df622a82d7d23bbeb29803874b7fd0496ad2a",
+      "JM-1 with Harman filters": "fa2b98366d4212feab8582ceea52da36d81b255f42f5b6709c7361df20dcc64f"
+    },
+    "database:Y3JpbmFjbGU=:SXRzZml0:TGFiIFIz": {
+      "": "2a4ffdae6b856b3f7f6fb65d6a409ac87950400f8eea42a4826e8a0e02940ae2",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:SlE=:NFUgUHJv": {
+      "": "bc41c80d4a8f7e1de3e7454265adeb75a166b3d4f231a0347a6d5c46cfcb0971",
+      "JM-1 with Harman filters": "32bd39b34180743c40c8059559dcc6e2d7b699ac8465798d41ac0eb2adea6332"
+    },
+    "database:Y3JpbmFjbGU=:T3BlbkF1ZGlv:TWVyY3VyeQ==": {
+      "": "9d65d12080db0823d7fbbcdd9a3f79b8d2f2c643bf46bf01d137f70d0c7bb3a1",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:T3ZpZGl1cw==:UlgtMTAw": {
+      "": "896e37f1c024d0320d254ac04f66c7f3dc597a08e379429fa1af82229afb6d84",
+      "JM-1 with Harman filters": "896e37f1c024d0320d254ac04f66c7f3dc597a08e379429fa1af82229afb6d84"
+    },
+    "database:Y3JpbmFjbGU=:TUVF:QXVkaW8gUGxhbmFtaWM=": {
+      "": "9e1eb319f953338bb7c58b38d4a58c72cd370e729d2ee965156fd4c1588d8ce0",
+      "JM-1 with Harman filters": "9e1eb319f953338bb7c58b38d4a58c72cd370e729d2ee965156fd4c1588d8ce0"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:Q2h1": {
+      "": "ab122831cc913d8c0a729b766cc1f64227b86962969386ccefe7fb58eb7533e7",
+      "JM-1 with Harman filters": "89b199fc374a8b637e2d1ad9d7481ff0c9fac4d4f9862ac82cde53793aac18a1"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:Q2h1IDI=": {
+      "": "dba10f9ab5145f937094296fccce3334843667918ffd185e30ddadc176969050",
+      "JM-1 with Harman filters": "dba10f9ab5145f937094296fccce3334843667918ffd185e30ddadc176969050"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:QXJpYSBTbm93IEVkaXRpb24=": {
+      "": "7fc840706772ddc27a60e0e2c6156051fd759ec541349f1f37afaf079d7a8013",
+      "JM-1 with Harman filters": "7fc840706772ddc27a60e0e2c6156051fd759ec541349f1f37afaf079d7a8013"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:Qmxlc3Npbmc=": {
+      "": "cc8752edd7769db5cd8661b7ab5d9670984f81e0163782b1ba4ae75f10ed6995",
+      "JM-1 with Harman filters": "364e41bc62b7a9097418f523cc890b33ece2272a065f2cfdfa1aa7e96128cf0a"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:Qmxlc3NpbmcgMw==": {
+      "": "e035cf9ecb7695e81c97652ff32052d088774146b8aa5e172fc31256ccbebfb5",
+      "JM-1 with Harman filters": "e035cf9ecb7695e81c97652ff32052d088774146b8aa5e172fc31256ccbebfb5"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:U1NQ": {
+      "": "83128b089428318b0a22a5bf58ed7c3d0d4eef6a43fcaeced278abf1f3650eab",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:U3RhcmZpZWxk": {
+      "": "69a692ef0dc96d335971c821928cfe28dcd54e0048b23db6c88f2e452661b852",
+      "JM-1 with Harman filters": "f41c392bf62d98d2f3a19d4e8cb49adc01b8d3d9118b2ad94174963b87f599dd"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:UXVhcmtz": {
+      "": "0ed56770aba5f906da336708156555c14480b5df9e4c12f800f5dd2069989da2",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:VmFyaWF0aW9ucw==": {
+      "": "1f587e39d875f09737aeb104afcdcffd69d4100724e16fc427c2d6ba7cc3614b",
+      "JM-1 with Harman filters": "df8d3413d5fab26378ec751a08ec2fa12fe8395da11628350560a276a747fd27"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:eCBDcmluYWNsZSBCbGVzc2luZzIgRHVzaw==": {
+      "": "1df8d69f196921bdec973aed06bd0e1a5cef17e72a706e3fa3fd0bf1113b2045",
+      "JM-1 with Harman filters": "1df8d69f196921bdec973aed06bd0e1a5cef17e72a706e3fa3fd0bf1113b2045"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:eCBDcmluYWNsZSBEVVNLIChCYXNzKyBEU1Ap": {
+      "": "2e9d3d49b36999c2f05ac87f29dee8a7a58205ef5b6b7406336d473ced60081a",
+      "JM-1 with Harman filters": "2e9d3d49b36999c2f05ac87f29dee8a7a58205ef5b6b7406336d473ced60081a"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:eCBDcmluYWNsZSBEVVNLIChEZWZhdWx0IERTUCk=": {
+      "": "21057aa4cb7ca6d1e0555dfaa0ae576074cac2ee8216acaab94d2d0593fb0f90",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:eCBDcmluYWNsZSBEVVNLIChEaWZmdXNlLXRpbHRlZCBEU1Ap": {
+      "": "d55d7d33c6a47b9f6f003db798a4b09ad19a712641b25b480ccef1110744f78e",
+      "JM-1 with Harman filters": "2b190ec95b044abb878e1b237391cd4fa21deaa649e351389ef4bd0ab9d2a8df"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:eCBDcmluYWNsZSBEVVNLIChIYXJtYW4gRFNQKQ==": {
+      "": "9cb0d55f8165fea79b93ba0a3bf37652ebb02b8f645e95b12aaefbe76633c617",
+      "JM-1 with Harman filters": "9cb0d55f8165fea79b93ba0a3bf37652ebb02b8f645e95b12aaefbe76633c617"
+    },
+    "database:Y3JpbmFjbGU=:TW9vbmRyb3A=:eCBDcmluYWNsZSBEVVNLIChWIERTUCk=": {
+      "": "90931d1e90af7fbbb5ffa9c5d880516e6433b98c9ec0c421ce388f71c7f6f4cd",
+      "JM-1 with Harman filters": "90931d1e90af7fbbb5ffa9c5d880516e6433b98c9ec0c421ce388f71c7f6f4cd"
+    },
+    "database:Y3JpbmFjbGU=:TWFuZ2lyZA==:TVQ0": {
+      "": "f15c0c3e68c47e8ed1fdec2efc8a9c613a2d4b16898d1853425da8243776a3ce",
+      "JM-1 with Harman filters": "51f44310b0c69930cf8e8a4bb1289cd3a11b3419e03b7b0759116fba951e5f3e"
+    },
+    "database:Y3JpbmFjbGU=:TWFzc2Ryb3A=:UGFuZGEgKGFjdGl2ZSk=": {
+      "": "983525755c8f1fe17dc954512b739f987c87d142631015b657e8b4813afbdf62",
+      "JM-1 with Harman filters": "983525755c8f1fe17dc954512b739f987c87d142631015b657e8b4813afbdf62"
+    },
+    "database:Y3JpbmFjbGU=:TWV6ZQ==:RW1weXJlYW4=": {
+      "": "8ab0dbb0034e92f6c065d7779738d94ce6bd73fac92c075df04079ad2044420b",
+      "JM-1 with Harman filters": "8ab0dbb0034e92f6c065d7779738d94ce6bd73fac92c075df04079ad2044420b"
+    },
+    "database:Y3JpbmFjbGU=:Tm9ibGU=:QXVkaW8gVHJpZGVudA==": {
+      "": "1ecdbc22c94ce05005356ebe2c8ad979806bee53ca5d2d1074c05f6a14d745b4",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:TmV1bWFubg==:TkRIMjA=": {
+      "": "d693c1f11dbf528059fa7c644711bae1dbca57cb853d846c9b7f44d5d4c7dd33",
+      "JM-1 with Harman filters": "d693c1f11dbf528059fa7c644711bae1dbca57cb853d846c9b7f44d5d4c7dd33"
+    },
+    "database:Y3JpbmFjbGU=:U29mdEVhcnM=:UlMxMA==": {
+      "": "d9f9a178b8d17afa8ffa47333e7959b07abd521fe800466ee374f06f47f838b5",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U29mdEVhcnM=:VHVyaWk=": {
+      "": "17a90c522a0075083f668d7d2621012d510fc49f0f76bc9e773035f425722e5d",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U29mdEVhcnM=:Vm9sdW1l": {
+      "": "ae9bb09ea5f736cd07843f957e1b19f54828ff6caebc61dbd12e35bd0aabab79",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U29ueQ==:SUVSLVoxUg==": {
+      "": "a658d9cc687b47438555a97230d7983447d156362509534a571808f787f47b6f",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U29ueQ==:TURSLUNEOTAwU1Q=": {
+      "": "bd34771f0ff140be3fbbf1db28b29064fcd440dc545c8a25ff139aa99311b4c7",
+      "JM-1 with Harman filters": "ca008771546d5b46eb7ac40b5b1fb7cbdf5732e99142fb36c54845feca698464"
+    },
+    "database:Y3JpbmFjbGU=:U29ueQ==:TURSLVoxUg==": {
+      "": "f04dd826873a3d3478c95ba6423224517cb63f9838a722f171434bf0b77c3890",
+      "JM-1 with Harman filters": "ba7ae96232439adb2e30254be2b0b3a708c3c64a7414442b80bb1b2bde0a3c15"
+    },
+    "database:Y3JpbmFjbGU=:U29ueQ==:TUg3NTU=": {
+      "": "3c49ac2f652556a4b065e9a09a3b93cca7507657d8a9ad8271fae395bc309d20",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2VlQXVkaW8=:QnJhdmVyeQ==": {
+      "": "9ab8e8b77d6683004e35266329cb3786d2076b0f64e27e638b7720f1984c8b9e",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2VlQXVkaW8=:eCBDcmluYWNsZSBZdW1lIE1pZG5pZ2h0": {
+      "": "50b685d4a71eef18c44b6ab7c360252aed7b6547c54e61f32e1b5456f1cdcd03",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2Vlaw==:UmVhbCBBdWRpbyBBaXJzaGlw": {
+      "": "c441ccaa784799a977487f9f4d6ec6f7ae5ef791e24119f97a599ff8dc7f8b28",
+      "JM-1 with Harman filters": "63cd39b3ed2ed2f7c138183a575ea794af8459e8d823dd9f5970d91fdbc856ea"
+    },
+    "database:Y3JpbmFjbGU=:U2VuZHk=:QWl2YQ==": {
+      "": "bf9bc4ee4b7104a5703803afa2117d2b67e8cfde6537a5c4f92496c99609333d",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2VuZmVy:RFQ2": {
+      "": "280a3e556ac44f97e609a2e50d202c2ca7cc1269b6db9880c1bd8dd41cf9240a",
+      "JM-1 with Harman filters": "e52cc3b88c563d43409d2bb433dd9c795d785b27f90206db6dcb9ce62000807b"
+    },
+    "database:Y3JpbmFjbGU=:U2VubmhlaXNlcg==:SEQgNTk5": {
+      "": "11e1c802ea668cfb6a964fe57b234773a42d252d99ac049c2a745f5644bb621c",
+      "JM-1 with Harman filters": "11e1c802ea668cfb6a964fe57b234773a42d252d99ac049c2a745f5644bb621c"
+    },
+    "database:Y3JpbmFjbGU=:U2VubmhlaXNlcg==:SEQgNjYwIFM=": {
+      "": "4a69e51e75bd64f6526fe7cae26317f5ddcfe821ab2297d523632374bdf58f23",
+      "JM-1 with Harman filters": "8a79a8b21e4cd9e936d11d2df453e0eaf39829ccfc015fbc98b700bd4f6a48ad"
+    },
+    "database:Y3JpbmFjbGU=:U2VubmhlaXNlcg==:SEQgODAwIFM=": {
+      "": "711d223de5fdb1beef55794127d1ae1ec35dbe9640216d8e6a5f83a1a3ab7660",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2VubmhlaXNlcg==:SEQgODIw": {
+      "": "a8c9390b293b69fc70f545ac9441815703f6006f09100f87fd5e4ee17bcd4349",
+      "JM-1 with Harman filters": "a8c9390b293b69fc70f545ac9441815703f6006f09100f87fd5e4ee17bcd4349"
+    },
+    "database:Y3JpbmFjbGU=:U2VubmhlaXNlcg==:SUUgMjAwIChsb25nIG5venpsZSk=": {
+      "": "9b0dd509455f806aa062717e3f70019d4bafe9322d06faad00ee8fa6623d79c3",
+      "JM-1 with Harman filters": "7effb93ba74081cd6ab74a8da677c41452135411175d71f4bd969c743e6aeced"
+    },
+    "database:Y3JpbmFjbGU=:U2VubmhlaXNlcg==:SUUgMzAw": {
+      "": "7614d4f98041cd612ec3e2e67666f8a43811cb055385fb1c99122d865197befa",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2h1b2Vy:RUowN00=": {
+      "": "9d99fe4edaa2282ae5447a3f290e78ea47deb3ce0623233deb8c581f59287d84",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2h1b2Vy:VGFwZSBQcm8=": {
+      "": "3545fa65074ed0b093c05500f08bcc69dac8825ea0ac83395ae8d13592203540",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUU3MDAgTGl0ZQ==": {
+      "": "56c3b01c01a358794e90444cc3b426ffad2d1fd5e00a438fd058555da944a634",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUU4MDAgKG9mZi1vZmYp": {
+      "": "b9d0ac7db0fb6e638d535184ea8acf02f9fb17cbf624171f7d1699adf7999e79",
+      "JM-1 with Harman filters": "b9d0ac7db0fb6e638d535184ea8acf02f9fb17cbf624171f7d1699adf7999e79"
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUU4MDAgKG9mZi1vbik=": {
+      "": "e1f2bc3bdf2bc1235bad570eaa68a55b4f8722f039f82f3f851d6a248fb27545",
+      "JM-1 with Harman filters": "ef615b9f9db6e71609e7b1c0a4b61f80752ba67df86d3d7b24b408a238f12f4b"
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUU4MDAgKG9uLW9mZik=": {
+      "": "293e957c05cf80b0207a150b967b26dde5471985cd8fea2e731079c41a1c57a1",
+      "JM-1 with Harman filters": "83aee5f6b344b262e2023d045a289e7e8ebdafd3710dbe2f3151a5f9725a5548"
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUU4MDAgKG9uLW9uKQ==": {
+      "": "34fde53e1f3f07a5792b50303d89457154e7fd584aebd1218b1763a48964b442",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUUxMDA=": {
+      "": "992f59d12b5e04ce3da2d868b1f98e5bcabf00ebfb15aca22db15f83133fb31d",
+      "JM-1 with Harman filters": "992f59d12b5e04ce3da2d868b1f98e5bcabf00ebfb15aca22db15f83133fb31d"
+    },
+    "database:Y3JpbmFjbGU=:U2hhbmxpbmc=:TUc2MDA=": {
+      "": "c6c72b3f1c3ee9195fcffbdf843813e7d10fd580b3cef2ff6e17bd0936e00479",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U2hvenk=:QmxhY2sgSG9sZSBNaW5p": {
+      "": "aceb290b68d26180f854d2343703b67dbaab1b3e53cad25a532ddd3393b11958",
+      "JM-1 with Harman filters": "0f459b660c0ee96619b7283b653ac87f83288e0cf606439eca1101f2949f8500"
+    },
+    "database:Y3JpbmFjbGU=:U2ltcGhvbmlv:UlgxMA==": {
+      "": "bc6a8cd20e891a2e69ab34c76890e4557a1aca3600352628ecc8da8549b33b65",
+      "JM-1 with Harman filters": "bc6a8cd20e891a2e69ab34c76890e4557a1aca3600352628ecc8da8549b33b65"
+    },
+    "database:Y3JpbmFjbGU=:U3RheA==:U1ItMDA5": {
+      "": "a85dce66f7ca8b0850b797d14b24bc748f09ca7a90fec401b412a937e92c0e20",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U3RheA==:U1ItMDA5Uw==": {
+      "": "d660d7c6925974f9a7ce0b920b1b11bc8c964d7634125cfdf69be62d22befbf2",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U3RheA==:U1ItTDMwMA==": {
+      "": "d30df0cad7b6b154bc24dbe127af28af8b8a72c5772b0a93d307c331c870f1c7",
+      "JM-1 with Harman filters": "ee89ce4b8f036d39a79f682cd95708e37ad3b8f1123cd8b366897f004692b901"
+    },
+    "database:Y3JpbmFjbGU=:U3RheA==:U1ItTDUwMA==": {
+      "": "24f520fc8a6372d01d9dee74323c952ed9ecc728ee9bf5879f8fb67300bd571e",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:U3RheA==:U1ItTDcwMA==": {
+      "": "547ee02671d6010543f79bdc150c1f9eb00395d10f12a257d9f7755a41793d35",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:UHJpc21h:QXVkaW8gQXp1bA==": {
+      "": "463acabe5525f40f60dc1a3420bb411585b73dcdbde5c23b73a69f2761ffe86c",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:UUNZ:VDU=": {
+      "": "93893a6c2801820fe0d5b49cedbbe3719783e3691441b946b73f7a8678f358a0",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:UUta:WlhE": {
+      "": "1b32712c75e23dd83dd4880e682f43e42fdba4b3342d67d5d74c30d94e941019",
+      "JM-1 with Harman filters": "1b32712c75e23dd83dd4880e682f43e42fdba4b3342d67d5d74c30d94e941019"
+    },
+    "database:Y3JpbmFjbGU=:UUta:WlhO": {
+      "": "81e5570619f23d14d2c17f2a1acce22d782adc0ddad7465e83d4b1f5e12a01d2",
+      "JM-1 with Harman filters": "7b87ed70e1a0839c0fd3803ac5fd805bee6f95d47e28380a9708dc65e29697f0"
+    },
+    "database:Y3JpbmFjbGU=:V2hpenplcg==:QS1IRTAzIEt5bGlu": {
+      "": "b09ac75855471ba752610aa4555c389867edac532d6440efc606d070402f62e2",
+      "JM-1 with Harman filters": "b09ac75855471ba752610aa4555c389867edac532d6440efc606d070402f62e2"
+    },
+    "database:Y3JpbmFjbGU=:V2hpenplcg==:SEUwMQ==": {
+      "": "f8df39479530cfd5333873939eb70f08eef307f46cc90e011cf8c23f5b1d26e8",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VEFOR1pV:V2FuJ2VyIFMuRw==": {
+      "": "2cb1f0b26cbcefea49aeb2f33c41ae14cde3168840f1a0ca9000af6a8fc988dc",
+      "JM-1 with Harman filters": "1218895039c2e6b5a536b5349fbec5f74965db16adc59f729511ddb8ff56ff26"
+    },
+    "database:Y3JpbmFjbGU=:VFJJ:U3RhcmxpZ2h0": {
+      "": "b456d1b1066b410c1aaae647b3a25ae4ca9430f64ba8d5c9eb1fe0e578598f8c",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VFJJ:U3RhcnNoaW5l": {
+      "": "2a9246c545704ab068c39fecbd922c45dcf7e3926e88e4c791d784bb55cc6fe4",
+      "JM-1 with Harman filters": "2a9246c545704ab068c39fecbd922c45dcf7e3926e88e4c791d784bb55cc6fe4"
+    },
+    "database:Y3JpbmFjbGU=:VFJO:QkFY": {
+      "": "4867be54dd61eb63328ad4f6319d09c920d8b3b6c0642fa2f7110eee38cff5cc",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VFJO:VEEy": {
+      "": "c5cdab8e483c42dc02026346d3b6439f5649dbc9f44521ebffaca8c39ea3b57f",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VFJO:WDc=": {
+      "": "984c26664971690c43d30d04d80255920930b986cd6083c0b02bdb988448afe5",
+      "JM-1 with Harman filters": "425630d0ee170e68daf7afb34c0c9a83b0e66a836e5ce888abb91949573c1a23"
+    },
+    "database:Y3JpbmFjbGU=:VGFuY2hqaW0=:RGFybGluZw==": {
+      "": "7e45d837e5fa8e7ec121f74beba8066ff4a491b96b005bb040804605b54b131c",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGFuY2hqaW0=:T2xh": {
+      "": "644ac39be25045e25d50cf9fdb6969f24442a92fb53b1e1bfafcb559caf60107",
+      "JM-1 with Harman filters": "644ac39be25045e25d50cf9fdb6969f24442a92fb53b1e1bfafcb559caf60107"
+    },
+    "database:Y3JpbmFjbGU=:VGFuY2hqaW0=:T3h5Z2Vu": {
+      "": "cf81ad19a9c527f8e26ce206700d3f379312e21612fe1d4dca7940a4a5c19595",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGFuY2hqaW0=:UHJpc20=": {
+      "": "d588aaa3fca7bfaba5f6a9f722b6c97ec4bb69fd3ba48a5bbb36dae0f56343ef",
+      "JM-1 with Harman filters": "d588aaa3fca7bfaba5f6a9f722b6c97ec4bb69fd3ba48a5bbb36dae0f56343ef"
+    },
+    "database:Y3JpbmFjbGU=:VGFuY2hqaW0=:VGFueWE=": {
+      "": "762febe3e78c799269ebfbf28896e6146a8fc8a7ecc1bd1ff9f8dd8a8acc238b",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGFuY2hqaW0=:WmVybw==": {
+      "": "6caba11828807c7a88cce5b3ce6da98d0860ba84d1d383c72afe67842ff7bfda",
+      "JM-1 with Harman filters": "6caba11828807c7a88cce5b3ce6da98d0860ba84d1d383c72afe67842ff7bfda"
+    },
+    "database:Y3JpbmFjbGU=:VGFuc2lv:TWlyYWkgVFNNUi0xMiAob24tb24tb24p": {
+      "": "0e2696169de6974059f9f9c5c118b6fb6a8388a4a9f1b4f66b2ba12f983e3b28",
+      "JM-1 with Harman filters": "c363b4d399900bf9ac90dfd031b94d4efb2ddd0c2ecb095f1edc60b27425491a"
+    },
+    "database:Y3JpbmFjbGU=:VGFuc2lv:TWlyYWkgVFNNUi0xMiAob24tb2ZmLW9mZik=": {
+      "": "09af1901ca1c23d086a6e5e6da7a73cdcfd0c0f821547aad99f09090dbe985c9",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGFuc2lv:TWlyYWkgVFNNUi0xMiAob2ZmLW9mZi1vbik=": {
+      "": "8029ba1adcf8b3a2e1adc9fa957ec38d4c3b74576ebc82ecbefa641f55c660a3",
+      "JM-1 with Harman filters": "8029ba1adcf8b3a2e1adc9fa957ec38d4c3b74576ebc82ecbefa641f55c660a3"
+    },
+    "database:Y3JpbmFjbGU=:VGFuc2lv:TWlyYWkgVFNNUi0xMiAob2ZmLW9uLW9mZik=": {
+      "": "6b4e903d67f3e18ac7b09096b7ca8a5a427f7744bb83e15f31788a667dd31df6",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TGVnYWN5IDI=": {
+      "": "f117bab6f9f156bbb66657ff582b31fb1227add3038603ee01cba16e3b5b4847",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TGVnYWN5IDMgKG9mZi1vZmYp": {
+      "": "8ddf00a758fe0e8022e4b09f3495945b11385065d5cb0f53307af5b45adad2c6",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TGVnYWN5IDMgKG9mZi1vbik=": {
+      "": "e13affecbf5f60eb505802715d8e4cb942b8246c558661b4e058a390d4c5606f",
+      "JM-1 with Harman filters": "e13affecbf5f60eb505802715d8e4cb942b8246c558661b4e058a390d4c5606f"
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TGVnYWN5IDMgKG9uLW9mZik=": {
+      "": "94fc9c1b3b66444547f5e87f471ec59d0a0866efccda4809041d61f344e739a4",
+      "JM-1 with Harman filters": "94fc9c1b3b66444547f5e87f471ec59d0a0866efccda4809041d61f344e739a4"
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TGVnYWN5IDMgKG9uLW9uKQ==": {
+      "": "ab82e04f76d9ecca842a6257259d4e20ffbb270ba52aebe461620604266649ab",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TGVnYWN5IDU=": {
+      "": "200011f2264bf5d958074eac05db318c2c9e46f9ae8ef36929e79d3b85d74c28",
+      "JM-1 with Harman filters": "200011f2264bf5d958074eac05db318c2c9e46f9ae8ef36929e79d3b85d74c28"
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:TW9uYXJjaCBNS0lJ": {
+      "": "eae15cd1f449c45be869bb6629303fd4785e6afec8b6e7571fff8bc6abc6bbf7",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGhpZUF1ZGlv:VjE2IERpdmluaXR5": {
+      "": "3c73cc0da5ae4f864cb33429bed7b0a0c6478d2e44b300dc5829fa9c9e5cc759",
+      "JM-1 with Harman filters": "876d5ecdd3b028c1c3398dc66357c64783a3ed6ab381fd17b2fcab886d06d3c9"
+    },
+    "database:Y3JpbmFjbGU=:VGlu:SGlGaSBQMg==": {
+      "": "4da66ccfef2f75b13f7eb0c2cd49ad1c4eab2fcb9ef765eddfa84c38a6c6a83b",
+      "JM-1 with Harman filters": "4da66ccfef2f75b13f7eb0c2cd49ad1c4eab2fcb9ef765eddfa84c38a6c6a83b"
+    },
+    "database:Y3JpbmFjbGU=:VGlu:SGlGaSBUMQ==": {
+      "": "a51b0f4898607088f3fe6391cde98d3381c745c050d957489cb6060941fdba9e",
+      "JM-1 with Harman filters": "fde656cdd04795d983f45c3ef634711fc78d3a39ce021140e67e874c91631e71"
+    },
+    "database:Y3JpbmFjbGU=:VGlu:SGlGaSBUMg==": {
+      "": "052c1e2db493152107bb878150f0f44f842071837b8b53db4b98558993757eed",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGlu:SGlGaSBUMiBQbHVz": {
+      "": "69c28ca8d15948691cdc9c04291a5850ba91e80736c5965f9eea08d3ad28dcb9",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGlu:SGlGaSBUMw==": {
+      "": "66ac8867a24ad7e04f607f9c2f8238d8f79b969000beae230b2382d26c59a803",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VGlwc3k=:VFRST01TTw==": {
+      "": "1d2e15a09761c08e044fe664f37a1bd47c0fec5021e70ef35f5f9ed813e797ae",
+      "JM-1 with Harman filters": "9e10503225ffcb66f80e6951d21f36340aeaa4e2eec13c87ad975e6aea3194c4"
+    },
+    "database:Y3JpbmFjbGU=:VHJ1dGhlYXI=:SG9sYQ==": {
+      "": "274380d9b9f383fde064279cfdb34b8420e50e1a56db853c25df8b8e09d46cb0",
+      "JM-1 with Harman filters": "30dcaa107976e12e6b9b91ad3eb4ab97b48a12eee9e86c7b40d604b3e8a5ec04"
+    },
+    "database:Y3JpbmFjbGU=:VHJ1dGhlYXI=:SGV4YQ==": {
+      "": "436ce652ca1ac609267f69c9bc2c57e0c2d50b13df1ef08ece33556e661e6c7d",
+      "JM-1 with Harman filters": "ebcb1bbfe93d4076e1372f13ba6afb179b3e5714ba037712725d8a298062540f"
+    },
+    "database:Y3JpbmFjbGU=:VHJ1dGhlYXI=:eCBDcmluYWNsZSBaZXJv": {
+      "": "5e76cda9d80664b3750e2d3cc71bd0d78814f4ae6fb8521e2e8721e3d2fd37f5",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VHJ1dGhlYXI=:eCBDcmluYWNsZSBaZXJvIFJFRA==": {
+      "": "9a553d903fcc890c71718103beef26c41780f85a3a28295d52a022cbbdf0991b",
+      "JM-1 with Harman filters": "b9839537fb1c47727956dc1823887f86c6666d6212ca49fc201f550064a72613"
+    },
+    "database:Y3JpbmFjbGU=:VHJ1dGhlYXI=:eCBDcmluYWNsZSBaZXJvIFJFRCAoQmFzcysp": {
+      "": "902e276ffff8fa2203fa80283568a50ed59f0b8953a1295353fe59a2b6b12c24",
+      "JM-1 with Harman filters": "15d1a81ea774e7a1e5750f139e91ba9d42360187b2a4f3c53749f6c288092587"
+    },
+    "database:Y3JpbmFjbGU=:VlNvbmlj:VlM3": {
+      "": "29b12e8ad14bec93c4633854dfcbfeebee8adbe81276b3238deefc741726aaa7",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VmVlZGl4:RGlhbW9uZCBTdHJpbmc=": {
+      "": "7453b2a854f33e9ddbaa7abeff2bf26e29be9fca11d96bf9ef531743f0293a1f",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:VytH:VDI=": {
+      "": "26abb142e1ff9ed02c837a0261b2e0e16f1bacf9baaa3aaa80037990f1679a31",
+      "JM-1 with Harman filters": "26abb142e1ff9ed02c837a0261b2e0e16f1bacf9baaa3aaa80037990f1679a31"
+    },
+    "database:Y3JpbmFjbGU=:WGVubnM=:TWFuZ2lyZCBUZWEy": {
+      "": "fa98b7b7d8858dcb185dc3eec0f24df5d4685513bc38dfde07fa5a22dbd44a71",
+      "JM-1 with Harman filters": "fa98b7b7d8858dcb185dc3eec0f24df5d4685513bc38dfde07fa5a22dbd44a71"
+    },
+    "database:Y3JpbmFjbGU=:WGVubnM=:VVA=": {
+      "": "aa68ab9c6a571d8b47d73a84cc77d4f5233b733936fcd035efe996e2c12fefa5",
+      "JM-1 with Harman filters": ""
+    },
+    "database:Y3JpbmFjbGU=:WWFueWlu:QWxhZGRpbg==": {
+      "": "018c53c7cf2435883ff21474e6648ab1789bbb272453b7177effded3c0ba52a7",
+      "JM-1 with Harman filters": "018c53c7cf2435883ff21474e6648ab1789bbb272453b7177effded3c0ba52a7"
+    },
+    "database:Y3JpbmFjbGU=:b0JyYXZv:Q3VwaWQ=": {
+      "": "b3a28bb2f8113e96452d2e2f10f061766c542a843acde9ff3da6d8e71c4142ae",
+      "JM-1 with Harman filters": ""
+    }
+  }
+}

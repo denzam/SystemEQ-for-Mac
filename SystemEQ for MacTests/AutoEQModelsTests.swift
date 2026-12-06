@@ -14,7 +14,7 @@ final class EQDatabaseFixtureTests: XCTestCase {
     private func withFixture(
         fts: Bool = false, bands10: Int = 10, bands31: Int = 31,
         gain: String = "0", preamp: String = "-3", presetSource: String = "NULL",
-        target: String = "NULL", additionalPresets: String = "", body: (EQDatabase) -> Void
+        target: String = "NULL", additionalPresets: String = "", body: (EQDatabase) throws -> Void
     ) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -56,7 +56,7 @@ final class EQDatabaseFixtureTests: XCTestCase {
         writer = nil
         let database = EQDatabase(databaseURL: url)
         XCTAssertTrue(database.isAvailable)
-        body(database)
+        try body(database)
     }
 
     func testPunctuationSearchAndNullableMetadata() throws {
@@ -166,6 +166,319 @@ final class EQDatabaseFixtureTests: XCTestCase {
 
     func testMissingDatabaseIsUnavailable() {
         XCTAssertFalse(EQDatabase(databaseURL: nil).isAvailable)
+    }
+
+    func testReverseInsertionOrderPreservesDistinguishedPriorityButExposesUntiedCrinacleRigTie() throws {
+        struct PresetSignature: Equatable {
+            let source: String
+            let author: String
+            let targetCurve: String?
+            let preampGain: Float
+            let isRecommended: Bool
+        }
+
+        func signatures(for rows: [(
+            source: String,
+            author: String,
+            target: String,
+            preamp: Float,
+            handCrafted: Int,
+            recommended: Int
+        )]) throws -> ([PresetSignature], PresetSignature?) {
+            var sql = ""
+            for (offset, row) in rows.enumerated() {
+                let id = offset + 2
+                sql += "INSERT INTO presets VALUES(\(id), 1, '\(row.source)', '\(row.author)', '\(row.target)', \(row.preamp), \(row.handCrafted), \(row.recommended));\n"
+            }
+            var list: [PresetSignature] = []
+            var picked: PresetSignature?
+            try withFixture(target: "''", additionalPresets: sql) { database in
+                let withoutBaseline = database.getPresets(for: 1).filter { $0.id != 1 }
+                list = withoutBaseline.map {
+                    PresetSignature(
+                        source: $0.source,
+                        author: $0.author,
+                        targetCurve: $0.targetCurve,
+                        preampGain: $0.preampGain,
+                        isRecommended: $0.isRecommended
+                    )
+                }
+                if let best = withoutBaseline.first(where: \.isRecommended) ?? withoutBaseline.first {
+                    picked = PresetSignature(
+                        source: best.source,
+                        author: best.author,
+                        targetCurve: best.targetCurve,
+                        preampGain: best.preampGain,
+                        isRecommended: best.isRecommended
+                    )
+                }
+            }
+            return (list, picked)
+        }
+
+        let distinguished: [(
+            source: String,
+            author: String,
+            target: String,
+            preamp: Float,
+            handCrafted: Int,
+            recommended: Int
+        )] = [
+            ("oratory1990", "oratory1990", "", -5.2, 1, 1),
+            ("community", "UserA", "JM-1", -4.1, 1, 0),
+            ("rtings", "rtings", "Harman 2018", -3.3, 0, 0),
+            ("crinacle", "crinacle", "", -6.0, 0, 0)
+        ]
+
+        let forwardDistinguished = try signatures(for: distinguished)
+        let reverseDistinguished = try signatures(for: distinguished.reversed())
+        XCTAssertEqual(forwardDistinguished.0, reverseDistinguished.0)
+        XCTAssertEqual(forwardDistinguished.1, reverseDistinguished.1)
+
+        // When two Crinacle measurements share source/author/target/flags (no rig stored in DB),
+        // insertion order decides getRecommendedPreset() (-7.4 dB vs -4.0 dB, matching PR #41 on 7Hz x Crinacle Zero
+        // 2).
+        var forwardPreamp: Float?
+        var reversePreamp: Float?
+        try withFixture(target: "''", additionalPresets: """
+        INSERT INTO headphones VALUES(2, '7Hz', 'x Crinacle Zero 2', 'in-ear', 'crinacle');
+        INSERT INTO presets VALUES(2, 2, 'crinacle', 'crinacle', '', -7.4, 0, 0);
+        INSERT INTO presets VALUES(3, 2, 'crinacle', 'crinacle', '', -4.0, 0, 0);
+        """) { database in
+            forwardPreamp = database.getRecommendedPreset(for: 2)?.preampGain
+        }
+        try withFixture(target: "''", additionalPresets: """
+        INSERT INTO headphones VALUES(2, '7Hz', 'x Crinacle Zero 2', 'in-ear', 'crinacle');
+        INSERT INTO presets VALUES(2, 2, 'crinacle', 'crinacle', '', -4.0, 0, 0);
+        INSERT INTO presets VALUES(3, 2, 'crinacle', 'crinacle', '', -7.4, 0, 0);
+        """) { database in
+            reversePreamp = database.getRecommendedPreset(for: 2)?.preampGain
+        }
+        XCTAssertEqual(try XCTUnwrap(forwardPreamp), -7.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(reversePreamp), -4.0, accuracy: 0.001)
+    }
+
+    func testMeasurementRigResolvesCrinacleTieAndExposesPerRigCandidates() throws {
+        func fixtureSQL(firstRig: String, firstPreamp: Float, secondRig: String, secondPreamp: Float) -> String {
+            var sql = """
+            ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+            CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+            INSERT INTO headphones VALUES(2, '7Hz', 'x Crinacle Zero 2', 'in-ear', 'crinacle');
+            INSERT INTO presets VALUES(2, 2, 'crinacle', 'crinacle', '', \(firstPreamp), 0, 0, '\(firstRig)');
+            INSERT INTO presets VALUES(3, 2, 'crinacle', 'crinacle', '', \(secondPreamp), 0, 0, '\(secondRig)');
+            """
+            for presetID in [2, 3] {
+                for index in 0..<10 {
+                    sql += "\nINSERT INTO fixed_band_10 VALUES(\(presetID), \(index), \(presetID == 2 ? firstPreamp : secondPreamp));"
+                }
+                for index in 0..<31 {
+                    sql += "\nINSERT INTO graphic_eq_31 VALUES(\(presetID), \(index), 0);"
+                }
+                sql += "\nINSERT INTO parametric_bands VALUES(\(presetID), 0, 'PK', \(presetID == 2 ? 1000 : 2000), -2.5, 1.4);"
+            }
+            return sql
+        }
+
+        try withFixture(
+            fts: true,
+            target: "''",
+            additionalPresets: fixtureSQL(
+                firstRig: "Bruel & Kjaer 4620 in-ear",
+                firstPreamp: -7.4,
+                secondRig: "711 in-ear",
+                secondPreamp: -4.0
+            )
+        ) { forwardDB in
+            try withFixture(
+                fts: true,
+                target: "''",
+                additionalPresets: fixtureSQL(
+                    firstRig: "711 in-ear",
+                    firstPreamp: -4.0,
+                    secondRig: "Bruel & Kjaer 4620 in-ear",
+                    secondPreamp: -7.4
+                )
+            ) { reverseDB in
+                // Recommended selection is invariant to insertion order once measurement_rig is present
+                let fRec = forwardDB.getRecommendedPreset(for: 2)
+                let rRec = reverseDB.getRecommendedPreset(for: 2)
+                XCTAssertEqual(fRec?.measurementRig, "711 in-ear")
+                XCTAssertEqual(rRec?.measurementRig, "711 in-ear")
+                XCTAssertEqual(try XCTUnwrap(fRec?.preampGain), -4.0, accuracy: 0.001)
+                XCTAssertEqual(try XCTUnwrap(rRec?.preampGain), -4.0, accuracy: 0.001)
+
+                let service = AutoEQDatabaseService(database: forwardDB)
+                let candidates = service.searchCandidates(for: "7Hz Zero 2")
+                    .filter { AutoEQDatabaseService.source(from: $0) == "crinacle" }
+                XCTAssertEqual(candidates.count, 2)
+                XCTAssertEqual(
+                    candidates.map(\.display),
+                    [
+                        "7Hz x Crinacle Zero 2 · crinacle · 711 in-ear",
+                        "7Hz x Crinacle Zero 2 · crinacle · Bruel & Kjaer 4620 in-ear"
+                    ]
+                )
+
+                let loaded711 = try XCTUnwrap(service.load(headphoneID: 2, path: candidates[0].path))
+                let loadedBK = try XCTUnwrap(service.load(headphoneID: 2, path: candidates[1].path))
+                XCTAssertEqual(loaded711.preset.measurementRig, "711 in-ear")
+                XCTAssertEqual(loaded711.preset.preampGain, -4.0, accuracy: 0.001)
+                XCTAssertEqual(loadedBK.preset.measurementRig, "Bruel & Kjaer 4620 in-ear")
+                XCTAssertEqual(loadedBK.preset.preampGain, -7.4, accuracy: 0.001)
+                XCTAssertEqual(service.measurementRig(for: candidates[0].path), "711 in-ear")
+                XCTAssertEqual(service.measurementRig(for: candidates[1].path), "Bruel & Kjaer 4620 in-ear")
+
+                let canonicalBK = try service.loadCanonical(headphoneID: 2, path: candidates[1].path)
+                XCTAssertEqual(canonicalBK.preset.measurementRig, "Bruel & Kjaer 4620 in-ear")
+                XCTAssertEqual(canonicalBK.preset.preampGain, -7.4, accuracy: 0.001)
+
+                // Legacy 3-component path still resolves deterministically
+                let legacyHeadphone = try XCTUnwrap(forwardDB.headphone(
+                    brand: "7Hz", model: "x Crinacle Zero 2", source: "crinacle"
+                ))
+                let legacyCandidate = AutoEQDatabaseService.candidate(legacyHeadphone)
+                let loadedLegacy = try XCTUnwrap(service.load(headphoneID: 2, path: legacyCandidate.path))
+                XCTAssertEqual(loadedLegacy.preset.measurementRig, "711 in-ear")
+
+                // Negative cases: malformed path segment counts, bad base64, and nonexistent rig fail closed
+                for malformed in ["", "random", "database:only:two", "database:a:b:c:d", "database:!!!:b:c:d:e"] {
+                    XCTAssertNil(AutoEQDatabaseService.candidateIdentity(from: malformed))
+                    XCTAssertNil(service.load(headphoneID: 2, path: malformed))
+                    XCTAssertThrowsError(try service.loadCanonical(headphoneID: 2, path: malformed))
+                }
+                let unknownRigPath = "database:" + ["crinacle", "7Hz", "x Crinacle Zero 2", "Unknown Rig", ""]
+                    .map { Data($0.utf8).base64EncodedString() }
+                    .joined(separator: ":")
+                XCTAssertNil(service.load(headphoneID: 2, path: unknownRigPath))
+                XCTAssertThrowsError(try service.loadCanonical(headphoneID: 2, path: unknownRigPath))
+            }
+        }
+    }
+
+    func testLegacyFavoriteUsesTheVerifiedResponseInsteadOfTheCurrentDefault() throws {
+        let fixtures = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, 'Example', 'Model', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', '', -7.4, 0, 0, 'B&K');
+        INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', '', -4.0, 0, 1, '711');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+        """
+        try withFixture(additionalPresets: fixtures) { database in
+            let service = AutoEQDatabaseService(database: database)
+            let headphone = try XCTUnwrap(database.headphone(brand: "Example", model: "Model", source: "fixture"))
+            let path = AutoEQDatabaseService.candidate(headphone).path
+            let legacy = savedFavorite(path: path)
+            let archive = [path: ["": "ec2979a7b3107c87a09569941fa06f257790a165ab24289529ad1563b71e6087"]]
+            guard case let .resolved(restored) = service.resolveFavorite(legacy, legacySignatures: archive) else {
+                return XCTFail("The verified favorite must resolve without asking")
+            }
+            let loaded = try service.loadCanonical(headphoneID: headphone.id, path: restored.path)
+            XCTAssertEqual(database.getRecommendedPreset(for: headphone.id)?.measurementRig, "711")
+            XCTAssertEqual(loaded.preset.measurementRig, "B&K")
+            XCTAssertEqual(loaded.preset.preampGain, -7.4, accuracy: 0.001)
+            XCTAssertNotEqual(restored.path, path)
+
+            guard case let .choose(options) = service.resolveFavorite(legacy, legacySignatures: [:]) else {
+                return XCTFail("Unknown history must require a choice")
+            }
+            let selected = try XCTUnwrap(options.first { service.measurementRig(for: $0.path) == "711" })
+            guard case let .resolved(explicit) = service.resolveFavorite(savedFavorite(path: selected.path)) else {
+                return XCTFail("An explicitly selected rig must resolve directly")
+            }
+            XCTAssertEqual(explicit.path, selected.path)
+        }
+    }
+
+    func testHistoricalFavoriteIndexIsIncludedInTheAppBundle() throws {
+        let resource = try XCTUnwrap(Bundle.main.url(forResource: "AutoEQLegacyFavorites", withExtension: "json"))
+        struct Index: Decodable {
+            let releases: [String]
+            let signatures: [String: [String: String]]
+        }
+        let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: resource))
+        XCTAssertTrue(index.releases.contains("v1.5.0"))
+        XCTAssertGreaterThan(index.signatures.count, 100)
+    }
+
+    func testChangedHistoricalSignatureRequiresChoiceAndSupportsUnspecifiedRig() throws {
+        let fixtures = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, '7Hz', 'x Crinacle Zero 2', 'in-ear', 'crinacle');
+        INSERT INTO presets VALUES(2, 2, 'crinacle', 'crinacle', '', -7.4, 0, 0, '');
+        INSERT INTO presets VALUES(3, 2, 'crinacle', 'crinacle', '', -4.0, 0, 0, '711 in-ear');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+        """
+        try withFixture(additionalPresets: fixtures) { database in
+            let service = AutoEQDatabaseService(database: database)
+            let headphone = try XCTUnwrap(database.headphone(
+                brand: "7Hz",
+                model: "x Crinacle Zero 2",
+                source: "crinacle"
+            ))
+            let legacy = savedFavorite(path: AutoEQDatabaseService.candidate(headphone).path)
+            guard case let .choose(options) = service.resolveFavorite(legacy) else {
+                return XCTFail("The historical frequency response could not be verified")
+            }
+            XCTAssertEqual(options.count, 2)
+            let presets = try options.map { try service.loadCanonical(headphoneID: headphone.id, path: $0.path).preset }
+            XCTAssertEqual(Set(presets.map(\.id)), [2, 3])
+            let exact = try XCTUnwrap(options.first { $0.path.hasSuffix(":exact") })
+            XCTAssertNil(service.measurementRig(for: exact.path))
+            let persisted = savedFavorite(path: exact.path)
+            guard case let .resolved(selected) = service.resolveFavorite(persisted) else {
+                return XCTFail("An explicitly chosen unspecified rig must still resolve")
+            }
+            XCTAssertEqual(selected.path, exact.path)
+        }
+    }
+
+    func testVariantsWithTheSameRigAndTargetKeepDistinctResponses() throws {
+        let fixtures = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, 'Example', 'Model', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', 'Harman', -3, 0, 0, '711');
+        INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', 'Harman', -3, 0, 0, '711');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+        """
+        try withFixture(additionalPresets: fixtures) { database in
+            let service = AutoEQDatabaseService(database: database)
+            let headphone = try XCTUnwrap(database.headphone(brand: "Example", model: "Model", source: "fixture"))
+            let legacy = savedFavorite(path: AutoEQDatabaseService.candidate(headphone).path)
+            guard case let .choose(options) = service.resolveFavorite(legacy) else {
+                return XCTFail("Distinct responses must be selectable even with matching labels")
+            }
+            XCTAssertEqual(Set(options.map(\.display)).count, 2)
+            let targets = try options
+                .map { try service.loadCanonical(headphoneID: headphone.id, path: $0.path).preset.id }
+            XCTAssertEqual(Set(targets), [2, 3])
+            let selected = try XCTUnwrap(options.last)
+            guard case let .resolved(restored) = service.resolveFavorite(savedFavorite(path: selected.path)) else {
+                return XCTFail("An identical label must not make a confirmed response ambiguous")
+            }
+            XCTAssertEqual(restored.path, selected.path)
+        }
+    }
+
+    func testLegacyPlaceholderDoesNotSilentlyChooseADifferentSoleTarget() throws {
+        try withFixture(target: "'Harman over-ear 2018'") { database in
+            let service = AutoEQDatabaseService(database: database)
+            let candidate = try XCTUnwrap(service.searchCandidates(for: "AirPods Pro").first)
+            let legacy = savedFavorite(path: candidate.path, target: AppConstants.EQ.defaultTarget)
+            guard case let .choose(options) = service.resolveFavorite(legacy) else {
+                return XCTFail("The different available target requires confirmation")
+            }
+            XCTAssertEqual(options.count, 1)
+        }
+    }
+
+    private func savedFavorite(path: String, target: String? = nil) -> FavoritePreset {
+        FavoritePreset(id: "legacy", name: "Favorite", source: nil, target: target, path: path, timestamp: .distantPast)
     }
 }
 
@@ -619,5 +932,26 @@ final class AutoEQModelsTests: XCTestCase {
         XCTAssertEqual(preset.author, headphone.source)
         XCTAssertNil(preset.targetCurve)
         XCTAssertFalse(preset.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    func testBundledDatabase_exposesSeparateMeasurementRigsForMultiRigModels() throws {
+        let database = EQDatabase.shared
+        XCTAssertTrue(database.isAvailable)
+        let service = AutoEQDatabaseService(database: database)
+        let zero2 = service.searchCandidates(for: "7Hz x Crinacle Zero 2")
+            .filter {
+                let id = AutoEQDatabaseService.identity(from: $0.path)
+                return id?.brand == "7Hz" && id?.model == "x Crinacle Zero 2" && id?.source == "crinacle"
+            }
+        XCTAssertEqual(zero2.count, 2)
+        XCTAssertEqual(
+            Set(zero2.compactMap { service.measurementRig(for: $0.path) }),
+            ["711 in-ear", "Bruel & Kjaer 4620 in-ear"]
+        )
+        let preamps = try zero2.map { candidate in
+            let headphoneID = try XCTUnwrap(service.headphoneID(from: candidate))
+            return try service.loadCanonical(headphoneID: headphoneID, path: candidate.path).preset.preampGain
+        }
+        XCTAssertEqual(preamps.sorted(), [-7.4, -4.0])
     }
 }

@@ -562,6 +562,9 @@ public enum LocalizedString: String, CaseIterable {
     case autoEQFavoritesTitle
     case autoEQFavoritesLink
     case autoEQFavoritesEmpty
+    case autoEQChooseFavoriteVariant
+    case autoEQFavoriteUnavailable
+    case autoEQFavoriteSaveFailed
     case autoEQMappedPreviewTitle
     case autoEQResponseLegend
     case autoEQLinearResponse

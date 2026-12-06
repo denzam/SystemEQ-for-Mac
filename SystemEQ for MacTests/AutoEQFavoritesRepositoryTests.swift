@@ -45,6 +45,66 @@ final class AutoEQFavoritesRepositoryTests: XCTestCase {
         XCTAssertEqual(storage.writes, 0)
     }
 
+    func testPinPreservesFavoriteMetadataAndRemembersTheChoiceAcrossReloads() throws {
+        let storage = MemoryFavoritesStorage()
+        let original = favorite()
+        storage.data = try JSONEncoder().encode([original])
+        let repository = storage.repository()
+
+        XCTAssertTrue(try repository.pin(original, to: "database:chosen", target: nil))
+        let restored = storage.repository()
+        try restored.load()
+        let pinned = try XCTUnwrap(restored.favorites.first)
+        XCTAssertEqual(pinned.path, "database:chosen")
+        XCTAssertEqual(pinned.id, original.id)
+        XCTAssertEqual(pinned.name, original.name)
+        XCTAssertEqual(pinned.timestamp, original.timestamp)
+        XCTAssertNil(pinned.target)
+        XCTAssertTrue(try restored.pin(pinned, to: pinned.path, target: nil))
+        XCTAssertEqual(storage.writes, 1)
+    }
+
+    func testPinDoesNotOverwriteAFavoriteChangedWhileTheChoiceWasOpen() throws {
+        let storage = MemoryFavoritesStorage()
+        let original = favorite()
+        storage.data = try JSONEncoder().encode([original])
+        let repository = storage.repository()
+        try repository.load()
+
+        let current = favorite(path: "database:explicit")
+        storage.data = try JSONEncoder().encode([current])
+        XCTAssertFalse(try repository.pin(original, to: "database:stale-choice", target: nil))
+        XCTAssertEqual(repository.favorites, [current])
+        XCTAssertEqual(storage.writes, 0)
+    }
+
+    func testPinWriteFailureKeepsTheLegacyFavorite() throws {
+        let storage = MemoryFavoritesStorage()
+        let original = favorite()
+        storage.data = try JSONEncoder().encode([original])
+        let previousData = storage.data
+        let repository = storage.repository()
+        storage.failWrite = true
+
+        XCTAssertThrowsError(try repository.pin(original, to: "database:chosen", target: nil))
+        XCTAssertEqual(storage.data, previousData)
+        XCTAssertEqual(repository.favorites, [original])
+    }
+
+    func testPinReadFailureKeepsTheVisibleFavoriteAndBlocksWrites() throws {
+        let storage = MemoryFavoritesStorage()
+        let original = favorite()
+        storage.data = try JSONEncoder().encode([original])
+        let repository = storage.repository()
+        try repository.load()
+
+        storage.failRead = true
+        XCTAssertThrowsError(try repository.pin(original, to: "database:chosen", target: nil))
+        XCTAssertThrowsError(try repository.remove(id: original.id))
+        XCTAssertEqual(repository.favorites, [original])
+        XCTAssertEqual(storage.writes, 0)
+    }
+
     func testDefaultAdapterKeepsExistingUserDefaultsKeyAndJSONFormat() throws {
         let name = "SystemEQFavoritesTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

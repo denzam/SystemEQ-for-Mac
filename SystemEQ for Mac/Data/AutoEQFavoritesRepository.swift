@@ -40,12 +40,7 @@ final class AutoEQFavoritesRepository: ObservableObject {
     func load() throws {
         hasLoaded = true
         do {
-            guard let data = try readData(), !data.isEmpty else {
-                favorites = []
-                loadError = nil
-                return
-            }
-            favorites = try JSONDecoder().decode([FavoritePreset].self, from: data)
+            favorites = try readFavorites()
             loadError = nil
         } catch {
             favorites = []
@@ -93,6 +88,39 @@ final class AutoEQFavoritesRepository: ObservableObject {
     func remove(id: String) throws {
         try prepareForMutation()
         try save(favorites.filter { $0.id != id })
+    }
+
+    func pin(_ favorite: FavoritePreset, to path: String, target: String?) throws -> Bool {
+        let current: [FavoritePreset]
+        do {
+            current = try readFavorites()
+            loadError = nil
+        } catch {
+            hasLoaded = true
+            loadError = error
+            throw error
+        }
+        favorites = current
+        hasLoaded = true
+        guard let index = current.firstIndex(of: favorite) else { return false }
+        guard favorite.path != path else { return true }
+
+        var next = favorites
+        if favorites.contains(where: { $0.id != favorite.id && $0.path == path }) {
+            next.remove(at: index)
+        } else {
+            next[index] = FavoritePreset(
+                id: favorite.id, name: favorite.name, source: favorite.source, target: target,
+                path: path, timestamp: favorite.timestamp, rawText: favorite.rawText, preamp: favorite.preamp
+            )
+        }
+        try save(next)
+        return true
+    }
+
+    private func readFavorites() throws -> [FavoritePreset] {
+        guard let data = try readData(), !data.isEmpty else { return [] }
+        return try JSONDecoder().decode([FavoritePreset].self, from: data)
     }
 
     private func prepareForMutation() throws {
