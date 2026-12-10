@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "total": 4794,
-  "dmg": 3974,
-  "zip": 323,
-  "homebrew": 497,
-  "other": 3772,
-  "total_all_assets": 8566,
+  "total": 4866,
+  "dmg": 4029,
+  "zip": 325,
+  "homebrew": 512,
+  "other": 3918,
+  "total_all_assets": 8784,
   "package_assets": 48,
   "releases": 23,
   "homebrew_available": true,
@@ -340,7 +340,7 @@
       "version": "v1.4.6",
       "name": "SystemEQ-v1.4.6.dmg",
       "category": "dmg",
-      "downloads": 44,
+      "downloads": 45,
       "size": 17926672
     },
     {
@@ -448,7 +448,7 @@
       "version": "v1.4.9",
       "name": "SystemEQ-v1.4.9.dmg",
       "category": "dmg",
-      "downloads": 744,
+      "downloads": 745,
       "size": 18063982
     },
     {
@@ -457,7 +457,7 @@
       "version": "v1.5.0",
       "name": "appcast.xml",
       "category": "other",
-      "downloads": 1383,
+      "downloads": 1529,
       "size": 2826
     },
     {
@@ -466,7 +466,7 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0.zip",
       "category": "zip",
-      "downloads": 95,
+      "downloads": 97,
       "size": 18240147
     },
     {
@@ -475,7 +475,7 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0-homebrew.dmg",
       "category": "homebrew",
-      "downloads": 163,
+      "downloads": 178,
       "size": 18239334
     },
     {
@@ -484,19 +484,19 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0.dmg",
       "category": "dmg",
-      "downloads": 577,
+      "downloads": 630,
       "size": 18239334
     }
   ],
-  "updated_at": "2026-12-09T18:58:24+00:00",
+  "updated_at": "2026-12-10T20:53:34+00:00",
   "history_since": "2026-11-04",
   "daily_change": {
-    "total": 55,
-    "dmg": 45,
-    "zip": 5,
-    "homebrew": 5,
-    "other": 162,
-    "total_all_assets": 217
+    "total": 72,
+    "dmg": 55,
+    "zip": 2,
+    "homebrew": 15,
+    "other": 146,
+    "total_all_assets": 218
   },
   "source": "https://github.com/denzam/SystemEQ-for-Mac/releases",
   "definition": "Official SystemEQ DMG, ZIP and dedicated Homebrew-file downloads, including updates and repeat downloads; not unique users or installations. Historical Homebrew downloads remain in DMG. ZIP includes app updates. Other release attachments are counted separately. GitHub-generated source archives have no exposed download count."
