@@ -446,7 +446,7 @@ public final class PhoneMicCalibrationServer: ObservableObject {
             measurementCount = results.count
             let avg = PhoneMicRoomAnalyzer.averageMeasurements(results)
             averageResult = avg
-            if let avg {
+            if PhoneMicRoomAnalyzer.isTrustedForCorrection(result), let avg {
                 _ = onMeasurement?(avg)
             }
 

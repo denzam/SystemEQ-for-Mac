@@ -248,6 +248,18 @@ private final class QRFixureRun {
 final class QRWebPageIntegrationTests: XCTestCase {
     private let macPageURL = URL(string: "https://systemeq-qr.invalid/mac")!
     private let phonePageURL = URL(string: "https://phone.test/stage3a/peer.html")!
+    private var testWindows: [NSWindow] = []
+
+    @MainActor
+    override func tearDown() async throws {
+        for window in testWindows {
+            window.contentView = nil
+            window.orderOut(nil)
+            window.close()
+        }
+        testWindows.removeAll()
+        try await super.tearDown()
+    }
 
     private func fixture() throws -> QRFixureEnvironment? {
         try QRFixureEnvironment.load()
@@ -299,6 +311,7 @@ final class QRWebPageIntegrationTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = view
         window.orderBack(nil)
+        testWindows.append(window)
         return window
     }
 

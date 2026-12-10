@@ -130,6 +130,69 @@ final class PhoneMicCalibrationTests: XCTestCase {
         let rel = [0.0, 0.0, 6.0, 6.0, 0.0, 0.0]
         let suggestions = PhoneMicRoomAnalyzer.extractSafeResonances(bandsHz: bands, relativeDb: rel)
         XCTAssertEqual(suggestions.count, 1)
+
+        XCTAssertNil(PhoneMicRoomAnalyzer.averageMeasurements([resClip]))
+        let lowSnr = PhoneMicAnalysisResult(
+            sampleRate: 48000,
+            durationSeconds: 5.5,
+            syncOffsetSeconds: 0.2,
+            peakLevel: 0.4,
+            clipped: false,
+            noiseFloorDbfs: -25,
+            signalRmsDbfs: -20,
+            snrDb: 5,
+            bandsHz: [125],
+            rawDb: [-20],
+            relativeDb: [6],
+            smoothedDb: [6],
+            suggestions: [PhoneMicSuggestion(frequencyHz: 125, excessDb: 6, recommendedGainDb: -4, qFactor: 5)],
+            warnings: ["Low SNR"]
+        )
+        XCTAssertNil(PhoneMicRoomAnalyzer.averageMeasurements([resClip, lowSnr]))
+    }
+
+    func testDetectsStereoSingleChannelClippingBeforeMonoDownmix() throws {
+        let sr = 48000
+        let signal = PhoneMicRoomAnalyzer.generateTestSignalSamples(sampleRate: sr, amplitude: 0.3)
+        let delayed = Array(repeating: Float(0), count: Int(0.25 * Double(sr))) + signal
+        let frameCount = delayed.count
+        let pcmByteCount = frameCount * 4
+        var wav = Data(capacity: 44 + pcmByteCount)
+        func appendLE32(_ value: UInt32) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        func appendLE16(_ value: UInt16) {
+            var le = value.littleEndian
+            withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) }
+        }
+        try wav.append(XCTUnwrap("RIFF".data(using: .ascii)))
+        appendLE32(UInt32(36 + pcmByteCount))
+        try wav.append(XCTUnwrap("WAVEfmt ".data(using: .ascii)))
+        appendLE32(16)
+        appendLE16(1)
+        appendLE16(2)
+        appendLE32(UInt32(sr))
+        appendLE32(UInt32(sr * 4))
+        appendLE16(4)
+        appendLE16(16)
+        try wav.append(XCTUnwrap("data".data(using: .ascii)))
+        appendLE32(UInt32(pcmByteCount))
+        for (index, sample) in delayed.enumerated() {
+            let right = Int16((Double(max(-1.0, min(1.0, sample))) * 32767.0).rounded())
+            // Left hits full-scale clipping over several samples while mono mean stays below 0.999.
+            let left: Int16 = (index >= Int(0.5 * Double(sr)) && index < Int(0.5 * Double(sr)) + 32)
+                ? Int16.max
+                : right
+            appendLE16(UInt16(bitPattern: left))
+            appendLE16(UInt16(bitPattern: right))
+        }
+
+        let result = try PhoneMicRoomAnalyzer.analyzeRecording(wav)
+        XCTAssertTrue(result.clipped)
+        XCTAssertGreaterThanOrEqual(result.peakLevel, PhoneMicRoomAnalyzer.clippingThreshold)
+        XCTAssertFalse(PhoneMicRoomAnalyzer.isTrustedForCorrection(result))
+        XCTAssertNil(PhoneMicRoomAnalyzer.averageMeasurements([result]))
     }
 
     @MainActor

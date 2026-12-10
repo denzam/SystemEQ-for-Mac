@@ -205,6 +205,13 @@ nonisolated public enum PhoneMicRoomAnalyzer {
     // MARK: - WAV Decoding & Analysis
 
     public static func decodeWAV(_ input: Data) throws -> (sampleRate: Int, samples: [Double]) {
+        let decoded = try decodeWAVWithPeak(input)
+        return (decoded.sampleRate, decoded.samples)
+    }
+
+    private static func decodeWAVWithPeak(
+        _ input: Data
+    ) throws -> (sampleRate: Int, samples: [Double], peakLevel: Double) {
         let data = input.startIndex == 0 ? input : Data(input)
         guard data.count >= 44 else {
             throw PhoneMicMeasurementError.invalidWAV("WAV payload is too short.")
@@ -268,43 +275,40 @@ nonisolated public enum PhoneMicRoomAnalyzer {
 
         var samples: [Double] = []
         samples.reserveCapacity(frameCount)
+        var peakLevel = 0.0
 
-        if bps == 16 {
-            var pos = range.lowerBound
-            for _ in 0..<frameCount {
-                let left = Int16(bitPattern: readUInt16LE(pos))
-                if ch == 1 {
-                    samples.append(Double(left) / 32768.0)
-                } else {
-                    let right = Int16(bitPattern: readUInt16LE(pos + 2))
-                    samples.append(0.5 * (Double(left) + Double(right)) / 32768.0)
-                }
-                pos += bytesPerFrame
-            }
-        } else {
-            var pos = range.lowerBound
-            for _ in 0..<frameCount {
-                let left = Int32(bitPattern: readUInt32LE(pos))
-                if ch == 1 {
-                    samples.append(Double(left) / 2_147_483_648.0)
-                } else {
-                    let right = Int32(bitPattern: readUInt32LE(pos + 4))
-                    samples.append(0.5 * (Double(left) + Double(right)) / 2_147_483_648.0)
-                }
-                pos += bytesPerFrame
+        func normalizeSample(at byteOffset: Int) -> Double {
+            if bps == 16 {
+                Double(Int16(bitPattern: readUInt16LE(byteOffset))) / 32768.0
+            } else {
+                Double(Int32(bitPattern: readUInt32LE(byteOffset))) / 2_147_483_648.0
             }
         }
 
-        guard samples.allSatisfy(\.isFinite) else {
+        let channelBytes = bps / 8
+        var pos = range.lowerBound
+        for _ in 0..<frameCount {
+            let left = normalizeSample(at: pos)
+            if ch == 1 {
+                peakLevel = max(peakLevel, abs(left))
+                samples.append(left)
+            } else {
+                let right = normalizeSample(at: pos + channelBytes)
+                peakLevel = max(peakLevel, abs(left), abs(right))
+                samples.append(0.5 * (left + right))
+            }
+            pos += bytesPerFrame
+        }
+
+        guard peakLevel.isFinite, samples.allSatisfy(\.isFinite) else {
             throw PhoneMicMeasurementError.nonFiniteSamples
         }
-        return (sr, samples)
+        return (sr, samples, peakLevel)
     }
 
     public static func analyzeRecording(_ wavData: Data) throws -> PhoneMicAnalysisResult {
-        let (sampleRate, samples) = try decodeWAV(wavData)
+        let (sampleRate, samples, peakLevel) = try decodeWAVWithPeak(wavData)
         let durationS = Double(samples.count) / Double(sampleRate)
-        let peakLevel = samples.reduce(0.0) { max($0, abs($1)) }
         let clipped = peakLevel >= clippingThreshold
 
         let preambleOnset = try findSyncOffsetSamples(samples: samples, sampleRate: sampleRate)
@@ -380,13 +384,18 @@ nonisolated public enum PhoneMicRoomAnalyzer {
         )
     }
 
+    public static func isTrustedForCorrection(_ result: PhoneMicAnalysisResult) -> Bool {
+        !result.clipped && result.snrDb.isFinite && result.snrDb >= minSnrDb
+    }
+
     public static func averageMeasurements(_ results: [PhoneMicAnalysisResult]) -> PhoneMicAverageResult? {
-        guard let first = results.first else { return nil }
-        let count = results.count
+        let trusted = results.filter(isTrustedForCorrection)
+        guard let first = trusted.first else { return nil }
+        let count = trusted.count
         var avgRelative: [Double] = []
         avgRelative.reserveCapacity(first.bandsHz.count)
         for idx in 0..<first.bandsHz.count {
-            let sum = results.reduce(0.0) { $0 + $1.relativeDb[idx] }
+            let sum = trusted.reduce(0.0) { $0 + $1.relativeDb[idx] }
             avgRelative.append(sum / Double(count))
         }
         let avgSmoothed = smoothCurve(avgRelative)

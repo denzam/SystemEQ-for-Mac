@@ -944,6 +944,7 @@ __DECLARATIONS__
     var virtualOutput: AudioDevice? { AudioDevice(id: 1, name: "BlackHole", uid: "blackhole") }
     func blackHoleOutputDevice() -> AudioDevice? { virtualOutput }
     func currentSystemOutputDevice() -> AudioDevice? { systemOutput }
+    func currentSystemOutputDeviceID() -> AudioDeviceID? { systemOutput.id }
     static func getDevices(isOutput: Bool) -> [DeviceInfo] {
         guard isOutput else { return [] }
         return liveOutputs.map {
@@ -957,6 +958,11 @@ __DECLARATIONS__
         )
     }
     static func readBlackHoleVolume(_ id: AudioDeviceID) -> NativeVolumeState? { nil }
+    static func readBlackHoleDecibelVolume(_ id: AudioDeviceID) -> NativeVolumeState? { nil }
+    static func readBlackHoleNativeHandoff(deviceID: AudioDeviceID, outputUID: String) -> BackendVolumeHandoff? { nil }
+    static func readHeldVirtualVolume(for deviceID: AudioDeviceID, merging held: OutputVolumeState?) -> OutputVolumeState? {
+        held ?? outputVolumeState(for: deviceID)
+    }
     static func outputVolumeState(for id: AudioDeviceID) -> OutputVolumeState? {
         virtualVolumeAvailable ? OutputVolumeState(scalar: 0.25, isMuted: true) : nil
     }
@@ -965,9 +971,14 @@ __DECLARATIONS__
         return virtualVolumeAvailable ? OutputVolumeState(scalar: 0.5, isMuted: volume.isMuted) : nil
     }
     func saveCurrentSystemOutputDevice() { originalSystemOutputDevice = systemOutput }
-    func setAsDefaultOutputDevice(_ device: AudioDevice) {
+    @discardableResult
+    func setAsDefaultOutputDevice(_ device: AudioDevice) -> Bool {
         Self.routingSteps.append("select:" + device.uid)
-        if device.uid != "blackhole" || virtualSwitchSucceeds { systemOutput = device }
+        if device.uid != "blackhole" || virtualSwitchSucceeds {
+            systemOutput = device
+            return true
+        }
+        return false
     }
     func updateStatus() {}
     func findBestPhysicalOutputDevice() -> AudioDevice? { AudioOutputSelectionPolicy.bestAvailable(in: outputDevices) }

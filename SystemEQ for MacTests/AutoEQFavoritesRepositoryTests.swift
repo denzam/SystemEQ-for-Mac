@@ -321,6 +321,67 @@ final class AutoEQFavoritesRepositoryTests: XCTestCase {
         XCTAssertTrue(repository.favorites.isEmpty)
         XCTAssertEqual(try JSONDecoder().decode([FavoritePreset].self, from: XCTUnwrap(storage.data)), [])
     }
+
+    func testPinAndTogglePersistFingerprintAndMatchEquivalentPath() throws {
+        let storage = MemoryFavoritesStorage()
+        let original = favorite(path: "database:base")
+        storage.data = try JSONEncoder().encode([original])
+        let repository = storage.repository()
+
+        XCTAssertTrue(try repository.pin(original, to: "database:exact", target: "Harman", fingerprint: "abc123"))
+        let restored = storage.repository()
+        try restored.load()
+        let pinned = try XCTUnwrap(restored.favorites.first)
+        XCTAssertEqual(pinned.path, "database:exact")
+        XCTAssertEqual(pinned.target, "Harman")
+        XCTAssertEqual(pinned.fingerprint, "abc123")
+
+        try restored.togglePath(
+            path: "database:base",
+            name: "Model",
+            source: "source",
+            target: "Harman",
+            fingerprint: "abc123",
+            matching: { $0.path == "database:exact" }
+        )
+        XCTAssertTrue(restored.favorites.isEmpty)
+    }
+
+    func testPinPreservesConfirmedEntryWhenAnotherEntrySharesPathWithDifferentFingerprint() throws {
+        let storage = MemoryFavoritesStorage()
+        let toMigrate = FavoritePreset(
+            id: "migrate",
+            name: "Model",
+            source: "source",
+            target: "Flat",
+            path: "database:base",
+            timestamp: Date(timeIntervalSinceReferenceDate: 10),
+            rawText: nil,
+            preamp: nil,
+            fingerprint: nil
+        )
+        let staleOther = FavoritePreset(
+            id: "other",
+            name: "Model",
+            source: "source",
+            target: "Harman",
+            path: "database:exact",
+            timestamp: Date(timeIntervalSinceReferenceDate: 20),
+            rawText: nil,
+            preamp: nil,
+            fingerprint: "old-fp"
+        )
+        storage.data = try JSONEncoder().encode([toMigrate, staleOther])
+        let repository = storage.repository()
+
+        XCTAssertTrue(try repository.pin(toMigrate, to: "database:exact", target: "Harman", fingerprint: "new-fp"))
+        let reloaded = storage.repository()
+        try reloaded.load()
+        XCTAssertEqual(reloaded.favorites.count, 2)
+        let migrated = try XCTUnwrap(reloaded.favorites.first { $0.id == "migrate" })
+        XCTAssertEqual(migrated.path, "database:exact")
+        XCTAssertEqual(migrated.fingerprint, "new-fp")
+    }
 }
 
 @MainActor

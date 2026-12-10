@@ -141,6 +141,7 @@ struct AutoEQView: View {
     private struct FavoriteChoice: Identifiable {
         let favorite: FavoritePreset
         let candidates: [SearchCandidate]
+        var addsOnSelect: Bool = false
         var id: String {
             favorite.id
         }
@@ -1801,7 +1802,7 @@ struct AutoEQView: View {
     }
 
     private func isFavorite(_ candidate: SearchCandidate) -> Bool {
-        favoritesRepository.contains(path: candidate.path)
+        favoritesRepository.favorites.contains { databaseService.favorite($0, matchesPath: candidate.path) }
     }
 
     private var activePresetDisplayIdentity: AutoEQState.Identity? {
@@ -1814,11 +1815,14 @@ struct AutoEQView: View {
 
     private func toggleFavoriteForCandidate(_ candidate: SearchCandidate) {
         updateFavorites {
+            let fingerprint = databaseService.fingerprint(for: candidate.path)
             try favoritesRepository.togglePath(
                 path: candidate.path,
                 name: candidate.display,
                 source: Self.databaseSource(from: candidate),
-                target: databaseService.targetCurve(for: candidate.path)
+                target: databaseService.targetCurve(for: candidate.path),
+                fingerprint: fingerprint,
+                matching: { databaseService.favorite($0, matchesPath: candidate.path) }
             )
         }
     }
@@ -1838,20 +1842,79 @@ struct AutoEQView: View {
             .activePresetPath != nil || (presetState.activePresetSource == "Custom" && !presetState.appliedText.isEmpty)
     }
 
+    private var activeAppliedPresetFingerprint: String? {
+        presetState.appliedPresetFingerprint
+    }
+
     private var isCurrentPresetFavorite: Bool {
         if let path = presetState.activePresetPath {
-            return favoritesRepository.contains(path: path)
+            let activeFingerprint = activeAppliedPresetFingerprint
+            let activeTarget = activePresetDisplayIdentity?.target
+            return favoritesRepository.favorites.contains {
+                databaseService.favorite(
+                    $0,
+                    matchesPath: path,
+                    activeFingerprint: activeFingerprint,
+                    activeTarget: activeTarget
+                )
+            }
         }
         return isCurrentCustomFavorite
     }
 
     private func toggleCurrentFavorite() {
         if let path = presetState.activePresetPath, let name = presetState.activePresetName {
-            updateFavorites {
-                try favoritesRepository.togglePath(
-                    path: path, name: name,
-                    source: presetState.activePresetSource, target: activePresetDisplayIdentity?.target
+            let activeFingerprint = activeAppliedPresetFingerprint
+            let activeTarget = activePresetDisplayIdentity?.target
+            let matching: (FavoritePreset) -> Bool = {
+                databaseService.favorite(
+                    $0,
+                    matchesPath: path,
+                    activeFingerprint: activeFingerprint,
+                    activeTarget: activeTarget
                 )
+            }
+            if favoritesRepository.favorites.contains(where: matching) {
+                updateFavorites {
+                    try favoritesRepository.togglePath(
+                        path: path, name: name,
+                        source: presetState.activePresetSource, target: activeTarget,
+                        fingerprint: nil,
+                        matching: matching
+                    )
+                }
+                return
+            }
+            switch databaseService.resolveActiveFavorite(
+                path: path,
+                activeFingerprint: activeFingerprint,
+                activeTarget: activeTarget
+            ) {
+            case let .resolved(resolvedPath, resolvedTarget, resolvedFingerprint):
+                updateFavorites {
+                    try favoritesRepository.togglePath(
+                        path: resolvedPath, name: name,
+                        source: presetState.activePresetSource, target: resolvedTarget,
+                        fingerprint: resolvedFingerprint,
+                        matching: matching
+                    )
+                }
+            case let .choose(candidates):
+                searchError = nil
+                favoriteChoice = FavoriteChoice(
+                    favorite: FavoritePreset(
+                        id: UUID().uuidString,
+                        name: name,
+                        source: presetState.activePresetSource,
+                        target: activeTarget,
+                        path: path,
+                        timestamp: Date()
+                    ),
+                    candidates: candidates,
+                    addsOnSelect: true
+                )
+            case .unavailable:
+                searchError = localization.localized(.autoEQFavoriteUnavailable)
             }
             return
         }
@@ -1880,7 +1943,14 @@ struct AutoEQView: View {
                     ForEach(choice.candidates) { candidate in
                         Button {
                             favoriteChoice = nil
-                            applyFavorite(choice.favorite, candidate: candidate)
+                            if choice.addsOnSelect {
+                                if !isFavorite(candidate) {
+                                    toggleFavoriteForCandidate(candidate)
+                                }
+                                importCandidate(candidate)
+                            } else {
+                                applyFavorite(choice.favorite, candidate: candidate)
+                            }
                         } label: {
                             Text(candidate.display)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1907,7 +1977,10 @@ struct AutoEQView: View {
             return
         }
         do {
-            guard try favoritesRepository.pin(favorite, to: candidate.path, target: preset.targetCurve) else {
+            let fingerprint = databaseService.fingerprint(for: candidate.path)
+            guard try favoritesRepository.pin(
+                favorite, to: candidate.path, target: preset.targetCurve, fingerprint: fingerprint
+            ) else {
                 searchError = localization.localized(.autoEQFavoriteUnavailable)
                 return
             }

@@ -464,16 +464,19 @@ struct SubjectiveRoomTuningView: View {
                     }
                 }
 
+                let canApply = QRCalibrationResultMapper.canApplyCorrections(from: result)
                 HStack(spacing: 10) {
                     Button(localization.localized(.qrCalibrationApplyToPreset)) {
                         applyQRCalibrationResult(result, target: .overCurrentPreset)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(!canApply)
 
                     Button(localization.localized(.qrCalibrationApplyToFlat)) {
                         applyQRCalibrationResult(result, target: .onFlatEQ)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(!canApply)
                 }
             }
 
@@ -1331,6 +1334,12 @@ struct SubjectiveRoomTuningView: View {
         _ result: PhoneMicAnalysisResult,
         target: QRCalibrationApplyTarget
     ) {
+        guard QRCalibrationResultMapper.canApplyCorrections(from: result) else {
+            qrApplyFailed = true
+            qrAppliedTarget = nil
+            qrAppliedFilterCount = 0
+            return
+        }
         let appliedCount = applyRoomSuggestions(
             result.suggestions,
             label: "QR Room",

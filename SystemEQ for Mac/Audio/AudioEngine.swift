@@ -195,6 +195,7 @@ public final class AudioEngine: ObservableObject {
     private let disableRouting: (Bool) -> Void
     private let isRoutingRetryPending: () -> Bool
     private var pendingDeferredEnablePersistState: Bool?
+    private var lastSyncedSampleRate: Double?
     private(set) var enabledIntentRevision: UInt64 = 0
     private static let outputBoostGainKey = "outputBoostGain"
 
@@ -313,6 +314,7 @@ public final class AudioEngine: ObservableObject {
         syncDebounceWorkItem?.cancel()
         syncDebounceWorkItem = nil
         syncBandsToMode()
+        lastSyncedSampleRate = coreAudioEngine.processingSampleRate
         if let directEQFilters {
             coreAudioEngine.applyDirectEQ(
                 directEQFilters, preamp: preampGain, outputBoost: outputBoostGain,
@@ -351,6 +353,7 @@ public final class AudioEngine: ObservableObject {
         syncDebounceWorkItem = nil
         directEQFilters = filters
         preampGain = attenuation
+        lastSyncedSampleRate = coreAudioEngine.processingSampleRate
         refreshDirectEQAvailability()
         persistCurrentPlaybackState()
         return true
@@ -412,10 +415,17 @@ public final class AudioEngine: ObservableObject {
     }
 
     func reapplyCurrentFilters() {
-        // A sample-rate or route change can invalidate the cached auto preamp.
-        // Recompute it while the new CoreAudio rate is already visible.
-        if autoNormalizeCalibrationProfiles {
-            preampGain = Self.sanitizedPreamp(recommendedPreampGain())
+        // A sample-rate change can invalidate the cached auto preamp.
+        // Preserve manual/existing attenuation on route or buffer restarts at the
+        // same rate, and only deepen attenuation when a new rate requires it.
+        let currentRate = coreAudioEngine.processingSampleRate
+        if autoNormalizeCalibrationProfiles,
+           let previousRate = lastSyncedSampleRate,
+           abs(previousRate - currentRate) > 0.5 {
+            let needed = Self.sanitizedPreamp(recommendedPreampGain())
+            if needed < preampGain {
+                preampGain = needed
+            }
         }
         syncToCoreAudioEngineImmediate()
     }

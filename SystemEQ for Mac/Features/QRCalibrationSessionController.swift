@@ -249,6 +249,13 @@ enum QRCalibrationResultMapper {
         }
     }
 
+    static func canApplyCorrections(from result: PhoneMicAnalysisResult) -> Bool {
+        guard PhoneMicRoomAnalyzer.isTrustedForCorrection(result) else {
+            return false
+        }
+        return !notchFilters(from: result.suggestions, label: "QR").isEmpty
+    }
+
     static func notchFilters(
         from suggestions: [PhoneMicSuggestion],
         label: String

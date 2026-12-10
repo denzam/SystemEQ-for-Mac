@@ -30,6 +30,87 @@ struct BorderedButtonStyle: ButtonStyle {
     }
 }
 
+enum CalibrationComparisonPolicy {
+    static func profileToRestore(
+        isComparingA: Bool,
+        profileA: CalibrationProfile?,
+        profileB: CalibrationProfile?
+    ) -> CalibrationProfile? {
+        (isComparingA ? profileA : profileB) ?? profileA ?? profileB
+    }
+}
+
+struct CalibrationComparisonState: Equatable {
+    var isComparingA = true
+    var isComparingClean = false
+    var cleanSnapshot: CalibrationProfile?
+    var cleanWasEQEnabled = false
+
+    mutating func enterClean(activeProfile: CalibrationProfile?, isEQEnabled: Bool) {
+        if !isComparingClean {
+            cleanWasEQEnabled = isEQEnabled
+            cleanSnapshot = activeProfile
+        }
+        isComparingClean = true
+    }
+
+    mutating func backFromClean(
+        profileA: CalibrationProfile?,
+        profileB: CalibrationProfile?
+    ) -> (eqEnabled: Bool, profileToActivate: CalibrationProfile?)? {
+        guard isComparingClean else { return nil }
+        let restore: CalibrationProfile?
+        if let cleanSnapshot {
+            restore = cleanSnapshot
+            if cleanSnapshot == profileB, cleanSnapshot != profileA {
+                isComparingA = false
+            } else if cleanSnapshot == profileA, cleanSnapshot != profileB {
+                isComparingA = true
+            }
+        } else if isComparingA {
+            if let profileA {
+                restore = profileA
+            } else if let profileB {
+                isComparingA = false
+                restore = profileB
+            } else {
+                restore = nil
+            }
+        } else if let profileB {
+            restore = profileB
+        } else if let profileA {
+            isComparingA = true
+            restore = profileA
+        } else {
+            restore = nil
+        }
+        let eqEnabled = restore != nil ? true : cleanWasEQEnabled
+        cleanSnapshot = nil
+        isComparingClean = false
+        return (eqEnabled: eqEnabled, profileToActivate: restore)
+    }
+
+    mutating func closeFromClean() -> Bool? {
+        guard isComparingClean else { return nil }
+        let eqEnabled = cleanWasEQEnabled
+        cleanSnapshot = nil
+        isComparingClean = false
+        return eqEnabled
+    }
+
+    mutating func selectSlot(
+        isA: Bool,
+        profileA: CalibrationProfile?,
+        profileB: CalibrationProfile?
+    ) -> CalibrationProfile? {
+        guard let profile = isA ? profileA : profileB else { return nil }
+        cleanSnapshot = nil
+        isComparingClean = false
+        isComparingA = isA
+        return profile
+    }
+}
+
 struct CalibrationView: View {
     @ObservedObject private var localization = LocalizationManager.shared
     @ObservedObject private var calibration = CalibrationEngine.shared
@@ -58,8 +139,7 @@ struct CalibrationView: View {
     // A/B comparison
     @State private var profileA: CalibrationProfile?
     @State private var profileB: CalibrationProfile?
-    @State private var isComparingA: Bool = true
-    @State private var isComparingClean: Bool = false
+    @State private var comparisonState = CalibrationComparisonState()
 
     enum CalibrationTab: CaseIterable, FeatureTab {
         case roomCorrection
@@ -1218,12 +1298,9 @@ struct CalibrationView: View {
                 .multilineTextAlignment(.center)
 
             HStack(spacing: 12) {
-                if isComparingClean {
+                if comparisonState.isComparingClean {
                     Button(action: {
-                        // Bypass EQ for clean sound (keep audio routing active)
-                        CoreAudioEngine.shared.setEnabled(false)
-                        isComparingClean = true
-                        isComparingA = false
+                        enterCleanSoundComparison()
                     }) {
                         HStack {
                             Image(systemName: "speaker.wave.2.fill")
@@ -1234,14 +1311,11 @@ struct CalibrationView: View {
                     .buttonStyle(.borderedProminent)
                 } else {
                     Button(action: {
-                        // Bypass EQ for clean sound (keep audio routing active)
-                        CoreAudioEngine.shared.setEnabled(false)
-                        isComparingClean = true
-                        isComparingA = false
+                        enterCleanSoundComparison()
                     }) {
                         HStack {
                             Image(systemName: "speaker.wave.2")
-                            Text("Clean Sound")
+                            Text(localization.localized(.cleanSound))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -1249,14 +1323,9 @@ struct CalibrationView: View {
                 }
 
                 // Return to last profile
-                if isComparingClean {
+                if comparisonState.isComparingClean {
                     Button(action: {
-                        // Re-enable EQ and restore last profile
-                        CoreAudioEngine.shared.setEnabled(true)
-                        if let profile = isComparingA ? profileA : profileB {
-                            calibration.activateProfile(profile)
-                        }
-                        isComparingClean = false
+                        exitCleanSoundComparison(activateProfile: true)
                     }) {
                         HStack {
                             Image(systemName: "arrow.uturn.backward")
@@ -1269,6 +1338,9 @@ struct CalibrationView: View {
             }
         }
         .padding(AppSpacing.xl)
+        .onDisappear {
+            exitCleanSoundComparison(activateProfile: false)
+        }
     }
 
     private func profileSelector(label: String, binding: Binding<CalibrationProfile?>) -> some View {
@@ -1295,52 +1367,44 @@ struct CalibrationView: View {
     private var comparisonControls: some View {
         VStack(spacing: 16) {
             HStack(spacing: 12) {
-                if isComparingA {
+                if !comparisonState.isComparingClean, comparisonState.isComparingA {
                     Button(action: {
-                        isComparingA = true
-                        if let profile = profileA {
-                            calibration.activateProfile(profile)
-                        }
+                        selectComparisonSlot(isA: true)
                     }) {
                         Text("Listen to A")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(profileA == nil)
                 } else {
                     Button(action: {
-                        isComparingA = true
-                        if let profile = profileA {
-                            calibration.activateProfile(profile)
-                        }
+                        selectComparisonSlot(isA: true)
                     }) {
                         Text("Listen to A")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(BorderedButtonStyle())
+                    .disabled(profileA == nil)
                 }
 
-                if !isComparingA {
+                if !comparisonState.isComparingClean, !comparisonState.isComparingA {
                     Button(action: {
-                        isComparingA = false
-                        if let profile = profileB {
-                            calibration.activateProfile(profile)
-                        }
+                        selectComparisonSlot(isA: false)
                     }) {
                         Text("Listen to B")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(profileB == nil)
                 } else {
                     Button(action: {
-                        isComparingA = false
-                        if let profile = profileB {
-                            calibration.activateProfile(profile)
-                        }
+                        selectComparisonSlot(isA: false)
                     }) {
                         Text("Listen to B")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(BorderedButtonStyle())
+                    .disabled(profileB == nil)
                 }
             }
         }
@@ -1427,6 +1491,36 @@ struct CalibrationView: View {
 
     private func getGlobalBandIndex(_ localIndex: Int) -> Int {
         calibrationStepIndices[localIndex]
+    }
+
+    private func enterCleanSoundComparison() {
+        comparisonState.enterClean(
+            activeProfile: calibration.activeProfile,
+            isEQEnabled: CoreAudioEngine.shared.isEnabled
+        )
+        CoreAudioEngine.shared.setEnabled(false)
+    }
+
+    private func exitCleanSoundComparison(activateProfile: Bool) {
+        if activateProfile {
+            guard let restored = comparisonState.backFromClean(profileA: profileA, profileB: profileB) else {
+                return
+            }
+            CoreAudioEngine.shared.setEnabled(restored.eqEnabled)
+            if let profile = restored.profileToActivate {
+                calibration.activateProfile(profile)
+            }
+        } else if let eqEnabled = comparisonState.closeFromClean() {
+            CoreAudioEngine.shared.setEnabled(eqEnabled)
+        }
+    }
+
+    private func selectComparisonSlot(isA: Bool) {
+        guard let profile = comparisonState.selectSlot(isA: isA, profileA: profileA, profileB: profileB) else {
+            return
+        }
+        CoreAudioEngine.shared.setEnabled(true)
+        calibration.activateProfile(profile)
     }
 
     private func finishCalibration() {

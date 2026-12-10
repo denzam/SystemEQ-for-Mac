@@ -477,6 +477,525 @@ final class EQDatabaseFixtureTests: XCTestCase {
         }
     }
 
+    func testStoredFingerprintRejectsChangedResponseAndMatchesExactSoleSearchCandidate() throws {
+        let fixtures = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, 'Unique', 'Model', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', 'Harman', -4.0, 0, 1, '711');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, 4.0, 1.4);
+        """
+        var saved: FavoritePreset?
+        var searchPath = ""
+        var exactSolePath = ""
+        try withFixture(fts: true, additionalPresets: fixtures) { database in
+            let service = AutoEQDatabaseService(database: database)
+            let searchCandidate = try XCTUnwrap(
+                service.searchCandidates(for: "Unique").first { AutoEQDatabaseService.source(from: $0) == "fixture" }
+            )
+            searchPath = searchCandidate.path
+            let fingerprint = try XCTUnwrap(service.fingerprint(for: searchPath))
+            let directFavorite = FavoritePreset(
+                id: "fav-unique",
+                name: searchCandidate.display,
+                source: "fixture",
+                target: "Harman",
+                path: searchPath,
+                timestamp: .distantPast,
+                fingerprint: fingerprint
+            )
+            saved = directFavorite
+
+            guard case .resolved = service.resolveFavorite(directFavorite) else {
+                return XCTFail("Matching stored fingerprint must resolve directly")
+            }
+
+            // Confirming a sole preset replacement yields an :exact path that must still match search candidate.
+            let legacy = savedFavorite(path: searchPath, target: AppConstants.EQ.defaultTarget)
+            guard case let .choose(options) = service.resolveFavorite(legacy), let exact = options.first else {
+                return XCTFail("Expected single replacement candidate")
+            }
+            exactSolePath = exact.path
+            let pinnedExact = FavoritePreset(
+                id: "pinned-sole",
+                name: searchCandidate.display,
+                source: "fixture",
+                target: "Harman",
+                path: exactSolePath,
+                timestamp: .distantPast,
+                fingerprint: fingerprint
+            )
+            XCTAssertNotEqual(exactSolePath, searchPath)
+            XCTAssertTrue(service.favorite(pinnedExact, matchesPath: searchPath))
+        }
+
+        // Future catalog update keeps the same rig/target label but changes filter gain (+4 -> +8 dB).
+        let updatedFixtures = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, 'Unique', 'Model', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', 'Harman', -4.0, 0, 1, '711');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, 8.0, 1.4);
+        """
+        try withFixture(fts: true, additionalPresets: updatedFixtures) { updatedDB in
+            let service = AutoEQDatabaseService(database: updatedDB)
+            let existing = try XCTUnwrap(saved)
+            guard case let .choose(options) = service.resolveFavorite(existing) else {
+                return XCTFail("Changed response with same rig/target must ask confirmation")
+            }
+            XCTAssertEqual(options.count, 1)
+            XCTAssertFalse(service.favorite(existing, matchesPath: searchPath))
+        }
+    }
+
+    func testUnqualifiedFavoriteFingerprintBeatsHistoricalSubstitutionAndUnresolvedLegacyNeverMatchesVariant() throws {
+        let singleSQL = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, '7Hz', 'ZeroTwo', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', '', -4.0, 0, 1, '711');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        """
+        var saved3Part: FavoritePreset?
+        var base3PartPath = ""
+        try withFixture(fts: true, target: "''", additionalPresets: singleSQL) { db in
+            let service = AutoEQDatabaseService(database: db)
+            let headphone = try XCTUnwrap(db.headphone(brand: "7Hz", model: "ZeroTwo", source: "fixture"))
+            base3PartPath = AutoEQDatabaseService.candidate(headphone).path
+            let fp711 = try XCTUnwrap(service.fingerprint(for: base3PartPath))
+            saved3Part = FavoritePreset(
+                id: "saved-3part",
+                name: "7Hz ZeroTwo · fixture",
+                source: "fixture",
+                target: "",
+                path: base3PartPath,
+                timestamp: .distantPast,
+                fingerprint: fp711
+            )
+        }
+
+        // Catalog update adds a second variant ('B&K') whose historical digest exists in archive.
+        let multiSQL = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, '7Hz', 'ZeroTwo', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', '', -4.0, 0, 1, '711');
+        INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', '', -7.4, 0, 0, 'B&K');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+        """
+        try withFixture(fts: true, target: "''", additionalPresets: multiSQL) { db in
+            let service = AutoEQDatabaseService(database: db)
+            let saved = try XCTUnwrap(saved3Part)
+            let candidates = service.searchCandidates(for: "ZeroTwo")
+                .filter { AutoEQDatabaseService.source(from: $0) == "fixture" }
+            let cand711 = try XCTUnwrap(candidates.first { service.measurementRig(for: $0.path) == "711" })
+            let candBK = try XCTUnwrap(candidates.first { service.measurementRig(for: $0.path) == "B&K" })
+            let fpBK = try XCTUnwrap(service.fingerprint(for: candBK.path))
+            let archivePointingToBK = [base3PartPath: ["": fpBK]]
+
+            guard case let .resolved(resolved) = service.resolveFavorite(saved, legacySignatures: archivePointingToBK)
+            else {
+                return XCTFail("Stored fingerprint must resolve to the original 711 response")
+            }
+            XCTAssertEqual(service.measurementRig(for: resolved.path), "711")
+            XCTAssertTrue(service.favorite(saved, matchesPath: cand711.path))
+            XCTAssertFalse(service.favorite(saved, matchesPath: candBK.path))
+
+            // Unresolved legacy 3-part favorite without fingerprint must never match recommended 711 star.
+            let unresolvedLegacy = savedFavorite(path: base3PartPath)
+            guard case .choose = service.resolveFavorite(unresolvedLegacy, legacySignatures: [:]) else {
+                return XCTFail("Expected choice for ambiguous legacy favorite")
+            }
+            XCTAssertFalse(service.favorite(unresolvedLegacy, matchesPath: cand711.path))
+            XCTAssertFalse(service.favorite(unresolvedLegacy, matchesPath: candBK.path))
+        }
+    }
+
+    func testSolePresetChangedTargetLegacyFavoriteDoesNotMatchSearchCandidate() throws {
+        let parametricSQL = """
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO parametric_bands VALUES(1, 0, 'PK', 1000, -2.5, 1.4);
+        """
+        try withFixture(fts: true, target: "'Harman over-ear 2018'", additionalPresets: parametricSQL) { database in
+            let service = AutoEQDatabaseService(database: database)
+            let searchCandidate = try XCTUnwrap(service.searchCandidates(for: "AirPods Pro").first)
+            let legacy = savedFavorite(path: searchCandidate.path, target: AppConstants.EQ.defaultTarget)
+            guard case .choose = service.resolveFavorite(legacy) else {
+                return XCTFail("Changed sole preset target must require confirmation")
+            }
+            XCTAssertFalse(service.favorite(legacy, matchesPath: searchCandidate.path))
+
+            let fp = try XCTUnwrap(service.fingerprint(for: searchCandidate.path))
+            let withMatchingFp = FavoritePreset(
+                id: "sole-fp-changed-target",
+                name: searchCandidate.display,
+                source: "oratory1990",
+                target: AppConstants.EQ.defaultTarget,
+                path: searchCandidate.path,
+                timestamp: .distantPast,
+                fingerprint: fp
+            )
+            guard case .choose = service.resolveFavorite(withMatchingFp) else {
+                return XCTFail("Changed sole preset target with matching fingerprint must require confirmation")
+            }
+            XCTAssertFalse(service.favorite(withMatchingFp, matchesPath: searchCandidate.path))
+        }
+    }
+
+    func testActiveLegacyThreePartPresetMatchesSavedFingerprintWithoutDuplicate() throws {
+        let multiSQL = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, '7Hz', 'ZeroTwo', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', '', -4.0, 0, 1, '711');
+        INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', '', -7.4, 0, 0, 'B&K');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+        """
+        try withFixture(fts: true, target: "''", additionalPresets: multiSQL) { db in
+            let service = AutoEQDatabaseService(database: db)
+            let headphone = try XCTUnwrap(db.headphone(brand: "7Hz", model: "ZeroTwo", source: "fixture"))
+            let base3PartPath = AutoEQDatabaseService.candidate(headphone).path
+            let recommendedFingerprint = try XCTUnwrap(service.fingerprint(for: base3PartPath))
+            let saved = FavoritePreset(
+                id: "active-3part",
+                name: headphone.displayName,
+                source: "fixture",
+                target: nil,
+                path: base3PartPath,
+                timestamp: .distantPast,
+                fingerprint: recommendedFingerprint
+            )
+            XCTAssertTrue(service.favorite(saved, matchesPath: base3PartPath))
+
+            let unresolvedLegacy = savedFavorite(path: base3PartPath)
+            XCTAssertFalse(service.favorite(unresolvedLegacy, matchesPath: base3PartPath))
+        }
+    }
+
+    func testQualifiedFavoriteWithFingerprintResolvesAndLoadsAfterVariantCollision() throws {
+        let collidingSQL = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, 'Example', 'Collide', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', 'Harman', -3.0, 0, 1, '711');
+        INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', 'Harman', -6.0, 0, 0, '711');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2500, 3.0, 1.4);
+        """
+        try withFixture(fts: true, additionalPresets: collidingSQL) { db in
+            let service = AutoEQDatabaseService(database: db)
+            let headphone = try XCTUnwrap(db.headphone(brand: "Example", model: "Collide", source: "fixture"))
+            let variants = service.searchCandidates(for: "Collide")
+                .filter { AutoEQDatabaseService.source(from: $0) == "fixture" }
+            XCTAssertEqual(variants.count, 2)
+            let targetVariant = try XCTUnwrap(variants.first {
+                (try? service.loadCanonical(headphoneID: headphone.id, path: $0.path).preset.id) == 3
+            })
+            let targetPreset = try service.loadCanonical(headphoneID: headphone.id, path: targetVariant.path).preset
+            let storedFingerprint = try XCTUnwrap(service.fingerprint(for: targetVariant.path))
+            let oldFivePartPath = AutoEQDatabaseService.candidate(
+                headphone, preset: targetPreset, includeRig: true, includeTarget: true, exact: false
+            ).path
+            let favorite = FavoritePreset(
+                id: "colliding-qualified",
+                name: "Collide",
+                source: "fixture",
+                target: "Harman",
+                path: oldFivePartPath,
+                timestamp: .distantPast,
+                fingerprint: storedFingerprint
+            )
+            guard case let .resolved(resolved) = service.resolveFavorite(favorite) else {
+                return XCTFail("Qualified favorite with stored fingerprint must disambiguate colliding presets")
+            }
+            let loaded = try service.loadCanonical(headphoneID: headphone.id, path: resolved.path)
+            XCTAssertEqual(loaded.preset.id, 3)
+            XCTAssertTrue(service.favorite(favorite, matchesPath: targetVariant.path))
+            XCTAssertTrue(service.favorite(favorite, matchesPath: resolved.path))
+        }
+    }
+
+    func testTargetMismatchBlocksResolutionAndStarForFingerprintFavorites() throws {
+        let multiSQL = """
+        ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO headphones VALUES(2, '7Hz', 'ZeroTarget', 'in-ear', 'fixture');
+        INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', 'New Target', -4.0, 0, 1, '711');
+        INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', 'Other Target', -7.4, 0, 0, 'B&K');
+        INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+        INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+        """
+        try withFixture(fts: true, additionalPresets: multiSQL) { db in
+            let service = AutoEQDatabaseService(database: db)
+            let headphone = try XCTUnwrap(db.headphone(brand: "7Hz", model: "ZeroTarget", source: "fixture"))
+            let base3PartPath = AutoEQDatabaseService.candidate(headphone).path
+            let candNew = try XCTUnwrap(
+                service.searchCandidates(for: "ZeroTarget")
+                    .first {
+                        AutoEQDatabaseService.source(from: $0) == "fixture" && service
+                            .measurementRig(for: $0.path) == "711"
+                    }
+            )
+            let fpNew = try XCTUnwrap(service.fingerprint(for: candNew.path))
+
+            let threePartStaleTarget = FavoritePreset(
+                id: "3part-stale-target",
+                name: headphone.displayName,
+                source: "fixture",
+                target: "Old Target",
+                path: base3PartPath,
+                timestamp: .distantPast,
+                fingerprint: fpNew
+            )
+            guard case .choose = service.resolveFavorite(threePartStaleTarget) else {
+                return XCTFail("Mismatched target on 3-part favorite must prompt instead of silent resolve")
+            }
+            XCTAssertFalse(service.favorite(threePartStaleTarget, matchesPath: candNew.path))
+            XCTAssertFalse(service.favorite(threePartStaleTarget, matchesPath: base3PartPath))
+
+            let qualifiedStaleTarget = FavoritePreset(
+                id: "qualified-stale-target",
+                name: candNew.display,
+                source: "fixture",
+                target: "Old Target",
+                path: candNew.path,
+                timestamp: .distantPast,
+                fingerprint: fpNew
+            )
+            guard case .choose = service.resolveFavorite(qualifiedStaleTarget) else {
+                return XCTFail("Mismatched target on qualified favorite must prompt instead of silent resolve")
+            }
+            XCTAssertFalse(service.favorite(qualifiedStaleTarget, matchesPath: candNew.path))
+
+            let archiveStaleTarget = FavoritePreset(
+                id: "archive-stale-target",
+                name: headphone.displayName,
+                source: "fixture",
+                target: "Old Target",
+                path: base3PartPath,
+                timestamp: .distantPast,
+                fingerprint: nil
+            )
+            let legacyArchive = [base3PartPath: ["Old Target": fpNew]]
+            guard case .choose = service.resolveFavorite(archiveStaleTarget, legacySignatures: legacyArchive) else {
+                return XCTFail("Mismatched target on historical archive favorite must prompt instead of silent resolve")
+            }
+            XCTAssertFalse(service.favorite(archiveStaleTarget, matchesPath: candNew.path))
+
+            // Finding 4: active 3-part path matches previously starred A even after recommended switches to B.
+            let candOther = try XCTUnwrap(
+                service.searchCandidates(for: "ZeroTarget")
+                    .first {
+                        AutoEQDatabaseService.source(from: $0) == "fixture" && service
+                            .measurementRig(for: $0.path) == "B&K"
+                    }
+            )
+            let fpOther = try XCTUnwrap(service.fingerprint(for: candOther.path))
+            let savedOldActive = FavoritePreset(
+                id: "active-3part-old-recommended",
+                name: headphone.displayName,
+                source: "fixture",
+                target: "Other Target",
+                path: base3PartPath,
+                timestamp: .distantPast,
+                fingerprint: fpOther
+            )
+            guard case let .resolved(resolvedOther) = service.resolveFavorite(savedOldActive) else {
+                return XCTFail("Old 3-part active favorite with matching target & fingerprint must resolve to B&K")
+            }
+            XCTAssertEqual(service.measurementRig(for: resolvedOther.path), "B&K")
+            XCTAssertTrue(service.favorite(savedOldActive, matchesPath: base3PartPath))
+
+            // Finding 5: old qualified path missing target in path disambiguates via favorite.target and loads cleanly.
+            let twoTargetsOnSameRigSQL = """
+            ALTER TABLE presets ADD COLUMN measurement_rig TEXT DEFAULT '';
+            CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+            INSERT INTO headphones VALUES(2, 'TargetPair', 'ModelX', 'in-ear', 'fixture');
+            INSERT INTO presets VALUES(2, 2, 'fixture', 'fixture', 'Target A', -4.0, 0, 1, '711');
+            INSERT INTO presets VALUES(3, 2, 'fixture', 'fixture', 'Target B', -6.0, 0, 0, '711');
+            INSERT INTO parametric_bands VALUES(2, 0, 'PK', 1000, -2.5, 1.4);
+            INSERT INTO parametric_bands VALUES(3, 0, 'PK', 2000, -2.5, 1.4);
+            """
+            try withFixture(fts: true, additionalPresets: twoTargetsOnSameRigSQL) { pairDB in
+                let pairService = AutoEQDatabaseService(database: pairDB)
+                let pairHeadphone = try XCTUnwrap(pairDB.headphone(
+                    brand: "TargetPair",
+                    model: "ModelX",
+                    source: "fixture"
+                ))
+                let partialQualifiedPath = AutoEQDatabaseService.candidate(
+                    pairHeadphone,
+                    preset: DatabasePreset(
+                        id: 2, headphoneId: 2, source: "fixture", author: "fixture",
+                        targetCurve: nil, measurementRig: "711", preampGain: -4,
+                        isHandCrafted: false, isRecommended: true
+                    ),
+                    includeRig: true,
+                    includeTarget: false,
+                    exact: false
+                ).path
+                let favMissingTargetInPath = FavoritePreset(
+                    id: "old-qualified-missing-target",
+                    name: "ModelX",
+                    source: "fixture",
+                    target: "Target A",
+                    path: partialQualifiedPath,
+                    timestamp: .distantPast,
+                    fingerprint: nil
+                )
+                guard case let .resolved(upgraded) = pairService.resolveFavorite(favMissingTargetInPath) else {
+                    return XCTFail("Old qualified path with matching favorite.target must resolve")
+                }
+                let loaded = try pairService.loadCanonical(headphoneID: pairHeadphone.id, path: upgraded.path)
+                XCTAssertEqual(loaded.preset.id, 2)
+            }
+
+            // Re-starring old 3-part active preset disambiguates by actual applied DSP signature (not current
+            // recommended).
+            guard case let .resolved(resolvedPath, resolvedTarget, resolvedFp) = service.resolveActiveFavorite(
+                path: base3PartPath,
+                activeFingerprint: fpOther,
+                activeTarget: nil
+            ) else {
+                return XCTFail("Active signature must resolve exact variant when re-starring legacy 3-part path")
+            }
+            XCTAssertEqual(resolvedTarget, "Other Target")
+            XCTAssertEqual(resolvedFp, fpOther)
+            XCTAssertEqual(service.measurementRig(for: resolvedPath), "B&K")
+            let restarred = FavoritePreset(
+                id: "restarred-bk",
+                name: headphone.displayName,
+                source: "fixture",
+                target: resolvedTarget,
+                path: resolvedPath,
+                timestamp: .distantPast,
+                fingerprint: resolvedFp
+            )
+            XCTAssertTrue(service.favorite(
+                restarred,
+                matchesPath: base3PartPath,
+                activeFingerprint: fpOther,
+                activeTarget: nil
+            ))
+            let wrongRec = FavoritePreset(
+                id: "wrong-rec-711",
+                name: candNew.display,
+                source: "fixture",
+                target: "New Target",
+                path: candNew.path,
+                timestamp: .distantPast,
+                fingerprint: fpNew
+            )
+            XCTAssertFalse(service.favorite(
+                wrongRec,
+                matchesPath: base3PartPath,
+                activeFingerprint: fpOther,
+                activeTarget: nil
+            ))
+            guard case .choose = service.resolveActiveFavorite(
+                path: base3PartPath,
+                activeFingerprint: nil,
+                activeTarget: nil
+            ) else {
+                return XCTFail("Ambiguous 3-part active path without active fingerprint must require explicit choice")
+            }
+        }
+    }
+
+    func testSolePresetStoredFingerprintOverridesStaleHistoricalArchive() throws {
+        let parametricSQL = """
+        CREATE TABLE parametric_bands(preset_id INTEGER, band_index INTEGER, filter_type TEXT, frequency REAL, gain REAL, q_factor REAL);
+        INSERT INTO parametric_bands VALUES(1, 0, 'PK', 1000, -2.5, 1.4);
+        """
+        try withFixture(fts: true, target: "'Harman'", additionalPresets: parametricSQL) { db in
+            let service = AutoEQDatabaseService(database: db)
+            let headphone = try XCTUnwrap(
+                db.headphone(brand: "Apple", model: "AirPods Pro (2nd gen)", source: "fixture")
+            )
+            let basePath = AutoEQDatabaseService.candidate(headphone).path
+            let fp = try XCTUnwrap(service.fingerprint(for: basePath))
+            let favorite = FavoritePreset(
+                id: "sole-stored-fp",
+                name: headphone.displayName,
+                source: "fixture",
+                target: "Harman",
+                path: basePath,
+                timestamp: .distantPast,
+                fingerprint: fp
+            )
+            let staleArchive = [basePath: ["Harman": String(repeating: "0", count: 64)]]
+            guard case let .resolved(resolved) = service.resolveFavorite(favorite, legacySignatures: staleArchive)
+            else {
+                return XCTFail("Stored fingerprint on sole preset must override stale historical archive")
+            }
+            XCTAssertEqual(resolved.path, basePath)
+
+            let differentActiveFingerprint = String(repeating: "f", count: 64)
+            guard case .choose = service.resolveActiveFavorite(
+                path: basePath,
+                activeFingerprint: differentActiveFingerprint,
+                activeTarget: "Harman"
+            ) else {
+                return XCTFail(
+                    "Changed sole preset response must prompt rather than silently matching stale active state"
+                )
+            }
+            XCTAssertFalse(service.favorite(
+                favorite,
+                matchesPath: basePath,
+                activeFingerprint: differentActiveFingerprint,
+                activeTarget: "Harman"
+            ))
+
+            // Stale embedded-SHA & partial qualified active paths must resolve cleanly with activeFingerprint or
+            // prompt.
+            let staleEmbeddedPath = AutoEQDatabaseService.candidate(
+                headphone,
+                preset: DatabasePreset(
+                    id: 1, headphoneId: 1, source: "fixture", author: "fixture",
+                    targetCurve: "Harman", measurementRig: nil, preampGain: -3,
+                    isHandCrafted: false, isRecommended: true
+                ),
+                includeRig: true,
+                includeTarget: true,
+                exact: true
+            ).path + ":" + String(repeating: "a", count: 64)
+            guard case let .resolved(repairedPath, repairedTarget, repairedFp) = service.resolveActiveFavorite(
+                path: staleEmbeddedPath,
+                activeFingerprint: fp,
+                activeTarget: "Harman"
+            ) else {
+                return XCTFail("Stale embedded-SHA qualified active path must resolve via activeFingerprint")
+            }
+            XCTAssertEqual(repairedTarget, "Harman")
+            XCTAssertEqual(repairedFp, fp)
+            let repairedFav = FavoritePreset(
+                id: "repaired-stale-embedded",
+                name: headphone.displayName,
+                source: "fixture",
+                target: repairedTarget,
+                path: repairedPath,
+                timestamp: .distantPast,
+                fingerprint: repairedFp
+            )
+            XCTAssertTrue(service.favorite(
+                repairedFav,
+                matchesPath: staleEmbeddedPath,
+                activeFingerprint: fp,
+                activeTarget: "Harman"
+            ))
+            guard case .choose = service.resolveActiveFavorite(
+                path: staleEmbeddedPath,
+                activeFingerprint: nil,
+                activeTarget: "Harman"
+            ) else {
+                return XCTFail("Stale embedded-SHA active path without activeFingerprint must require confirmation")
+            }
+        }
+    }
+
     private func savedFavorite(path: String, target: String? = nil) -> FavoritePreset {
         FavoritePreset(id: "legacy", name: "Favorite", source: nil, target: target, path: path, timestamp: .distantPast)
     }

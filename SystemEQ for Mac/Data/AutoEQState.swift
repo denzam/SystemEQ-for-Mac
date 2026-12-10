@@ -119,6 +119,20 @@ final class AutoEQState: ObservableObject {
     @Published private var directPreview: (AutoEQImportedPreset, Identity)?
     private var retainedDirectPreview: (AutoEQImportedPreset, Identity)?
 
+    var appliedPresetFingerprint: String? {
+        guard !importCurveEdited, let appliedIdentity else { return nil }
+        if let preview = directPreview, preview.1 == appliedIdentity {
+            return AutoEQDatabaseService.signature(for: preview.0)
+        }
+        if let retained = retainedDirectPreview, retained.1 == appliedIdentity {
+            return AutoEQDatabaseService.signature(for: retained.0)
+        }
+        if previewIdentity == appliedIdentity, let prepared = preparedImport {
+            return AutoEQDatabaseService.signature(for: prepared.input)
+        }
+        return nil
+    }
+
     private let engine: Engine
     private let defaults: UserDefaults
     private let outputUID: () -> String?

@@ -10,6 +10,7 @@ struct FavoritePreset: Codable, Identifiable, Equatable {
     let timestamp: Date
     var rawText: String?
     var preamp: Double?
+    var fingerprint: String?
 }
 
 @MainActor
@@ -57,15 +58,23 @@ final class AutoEQFavoritesRepository: ObservableObject {
         favorites.contains { $0.rawText != nil && $0.name == name }
     }
 
-    func togglePath(path: String, name: String, source: String?, target: String?) throws {
+    func togglePath(
+        path: String,
+        name: String,
+        source: String?,
+        target: String?,
+        fingerprint: String? = nil,
+        matching: ((FavoritePreset) -> Bool)? = nil
+    ) throws {
         try prepareForMutation()
         var next = favorites
-        if let index = next.firstIndex(where: { $0.path == path }) {
+        let isMatch: (FavoritePreset) -> Bool = matching ?? { $0.path == path }
+        if let index = next.firstIndex(where: isMatch) {
             next.remove(at: index)
         } else {
             next.append(FavoritePreset(
                 id: UUID().uuidString, name: name, source: source, target: target,
-                path: path, timestamp: Date()
+                path: path, timestamp: Date(), fingerprint: fingerprint
             ))
         }
         try save(next)
@@ -90,7 +99,7 @@ final class AutoEQFavoritesRepository: ObservableObject {
         try save(favorites.filter { $0.id != id })
     }
 
-    func pin(_ favorite: FavoritePreset, to path: String, target: String?) throws -> Bool {
+    func pin(_ favorite: FavoritePreset, to path: String, target: String?, fingerprint: String? = nil) throws -> Bool {
         let current: [FavoritePreset]
         do {
             current = try readFavorites()
@@ -103,15 +112,18 @@ final class AutoEQFavoritesRepository: ObservableObject {
         favorites = current
         hasLoaded = true
         guard let index = current.firstIndex(of: favorite) else { return false }
-        guard favorite.path != path else { return true }
+        guard favorite.path != path || favorite.target != target || favorite.fingerprint != fingerprint else {
+            return true
+        }
 
         var next = favorites
-        if favorites.contains(where: { $0.id != favorite.id && $0.path == path }) {
+        if favorites.contains(where: { $0.id != favorite.id && $0.path == path && $0.fingerprint == fingerprint }) {
             next.remove(at: index)
         } else {
             next[index] = FavoritePreset(
                 id: favorite.id, name: favorite.name, source: favorite.source, target: target,
-                path: path, timestamp: favorite.timestamp, rawText: favorite.rawText, preamp: favorite.preamp
+                path: path, timestamp: favorite.timestamp, rawText: favorite.rawText, preamp: favorite.preamp,
+                fingerprint: fingerprint
             )
         }
         try save(next)

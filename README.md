@@ -34,7 +34,7 @@ no telemetry.
 
 ### Core Features
 
-- **10/31-band Parametric EQ** — Professional-grade audio processing with biquad filters
+- **10/31-band Parametric EQ** — Biquad filter audio processing (10 or 31 bands)
 - **AutoEQ Database** — 8,666 headphone models, 8,851 presets (SQLite, 18 MiB)
 - **Real-time Visualization** — Spectrum, Waveform, Particles, Psychedelic
 - **Calibration Module** — Hearing test + custom profiles + A/B comparison
@@ -53,7 +53,7 @@ no telemetry.
 - **vDSP Biquad Filters** — Batched filtering uses Apple Accelerate vDSP.
 - **Peak Meters** — Real-time audio level monitoring
 - **Clipping Protection** — Automatic gain reduction and preamp control
-- **Keyboard Volume** — Uses macOS volume control when the selected device supports it; SystemEQ does not intercept media keys
+- **Keyboard Volume** — Uses macOS volume control when the selected device supports it, and optional software volume via Accessibility media-key access on Native outputs without hardware volume
 
 ### AutoEQ Integration
 
@@ -212,6 +212,8 @@ mode applies all 31 adjustments. Choose 31-band mode to use the full profile.
 - Real-time FFT at 60 FPS
 
 ### Room Tuning and Resonance Finder
+
+Open **Calibration → Room (Speakers)** to access these tools:
 
 - Use **Subjective Room Tuning** to tune your room response by ear
 - Use **Resonance Finder** to sweep for boomy or ringing frequencies, then create a corrective notch filter

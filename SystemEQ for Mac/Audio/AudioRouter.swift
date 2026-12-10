@@ -71,9 +71,52 @@ struct BackendVolumeHandoff {
     let outputUID: String
     let volume: NativeVolumeState?
     var preparedVirtualOutput: (id: AudioDeviceID, volume: OutputVolumeState)?
+    var isLevelFromDecibels: Bool = false
 
     func volume(for outputUID: String) -> NativeVolumeState? {
         self.outputUID == outputUID ? volume : nil
+    }
+
+    static func resolveRetryHandoff(
+        outputUID: String,
+        liveVirtual: OutputVolumeState?,
+        heldVirtual: OutputVolumeState?,
+        prior: BackendVolumeHandoff?,
+        readDecibelVolume: () -> NativeVolumeState?
+    ) -> BackendVolumeHandoff? {
+        let priorVolume = prior?.volume(for: outputUID)
+        let mergedMute = liveVirtual?.isMuted ?? heldVirtual?.isMuted ?? priorVolume?.isMuted ?? false
+        let mergedScalar = liveVirtual?.scalar ?? heldVirtual?.scalar
+        if mergedScalar == 0 {
+            return BackendVolumeHandoff(
+                outputUID: outputUID,
+                volume: NativeVolumeState(level: 0, isMuted: mergedMute),
+                isLevelFromDecibels: true
+            )
+        }
+        if let decibelVolume = readDecibelVolume() {
+            return BackendVolumeHandoff(
+                outputUID: outputUID,
+                volume: NativeVolumeState(level: decibelVolume.level, isMuted: mergedMute),
+                isLevelFromDecibels: true
+            )
+        }
+        if let priorVolume, prior?.isLevelFromDecibels == true {
+            return BackendVolumeHandoff(
+                outputUID: outputUID,
+                volume: NativeVolumeState(level: priorVolume.level, isMuted: mergedMute),
+                isLevelFromDecibels: true
+            )
+        }
+        if mergedMute {
+            let fallbackLevel = mergedScalar ?? priorVolume?.level ?? 0
+            return BackendVolumeHandoff(
+                outputUID: outputUID,
+                volume: NativeVolumeState(level: fallbackLevel, isMuted: true),
+                isLevelFromDecibels: false
+            )
+        }
+        return nil
     }
 }
 
@@ -183,9 +226,58 @@ enum OutputVolumeTransfer {
     }
 }
 
+enum OutputVolumeFallbackRestore {
+    static func restore(
+        deviceID: AudioDeviceID,
+        virtualID: AudioDeviceID?,
+        fallback: OutputVolumeState?,
+        transfer: (AudioDeviceID, AudioDeviceID) -> Bool,
+        read: (AudioDeviceID) -> OutputVolumeState?,
+        write: (OutputVolumeState, OutputVolumeState?, AudioDeviceID) -> Bool
+    ) -> Bool {
+        if let virtualID, transfer(virtualID, deviceID) {
+            return true
+        }
+        guard let fallback else { return false }
+        return write(fallback, read(deviceID), deviceID)
+    }
+}
+
 enum DefaultOutputVerificationPolicy {
     nonisolated static func shouldVerify(requestGeneration: UInt64, currentGeneration: UInt64) -> Bool {
         requestGeneration == currentGeneration
+    }
+
+    nonisolated static func shouldRecoverStuckVirtualOutput(
+        activeBackend: ActiveAudioRoutingBackend,
+        activeOutputUID: String?,
+        targetUID: String,
+        observedSystemOutputID: AudioDeviceID,
+        virtualOutputID: AudioDeviceID?
+    ) -> Bool {
+        guard activeBackend == .native,
+              activeOutputUID == targetUID,
+              let virtualOutputID else {
+            return false
+        }
+        return observedSystemOutputID == virtualOutputID
+    }
+
+    nonisolated static func shouldAbortUnroutedBlackHole(
+        activeBackend: ActiveAudioRoutingBackend,
+        activeInputUID: String?,
+        targetUID: String,
+        observedSystemOutputID: AudioDeviceID?,
+        virtualOutputID: AudioDeviceID?,
+        targetDeviceID: AudioDeviceID? = nil
+    ) -> Bool {
+        guard activeBackend == .blackHole,
+              activeInputUID == targetUID,
+              let expectedID = virtualOutputID ?? targetDeviceID else {
+            return false
+        }
+        guard let observedSystemOutputID else { return true }
+        return observedSystemOutputID != expectedID
     }
 }
 
@@ -292,10 +384,21 @@ enum BlackHoleGainStaging {
         virtualDevice: AudioDeviceID,
         preserving preservedVolume: OutputVolumeState? = nil,
         read: (AudioDeviceID) -> OutputVolumeState?,
+        hasVolumeControl: ((AudioDeviceID) -> Bool)? = nil,
         write: (OutputVolumeState, AudioDeviceID) -> Bool
     ) -> Bool {
         guard physicalDevice != virtualDevice else { return false }
-        guard let expected = preservedVolume ?? read(physicalDevice) ?? unityState else { return false }
+        let expected: OutputVolumeState?
+        if let preservedVolume {
+            expected = preservedVolume
+        } else if let physicalVolume = read(physicalDevice) {
+            expected = physicalVolume
+        } else if hasVolumeControl?(physicalDevice) == true {
+            return false
+        } else {
+            expected = unityState
+        }
+        guard let expected else { return false }
         guard write(expected, virtualDevice), let observed = read(virtualDevice) else { return false }
         return matches(observed, expected: expected)
     }
@@ -303,9 +406,12 @@ enum BlackHoleGainStaging {
     static func setPhysicalOutputToUnity(
         _ deviceID: AudioDeviceID,
         read: (AudioDeviceID) -> OutputVolumeState?,
+        hasVolumeControl: ((AudioDeviceID) -> Bool)? = nil,
         write: (OutputVolumeState, AudioDeviceID) -> Bool
     ) -> Bool {
-        guard let observed = read(deviceID) else { return true }
+        guard let observed = read(deviceID) else {
+            return !(hasVolumeControl?(deviceID) ?? false)
+        }
         if isUnity(observed) { return true }
         guard let unityState else { return false }
         guard write(unityState, deviceID), let verified = read(deviceID) else { return false }
@@ -316,14 +422,51 @@ enum BlackHoleGainStaging {
         state.scalar >= 0.999 && state.isMuted != true
     }
 
+    static func mergedPartialVolume(scalar: Float?, isMuted: Bool?, held: OutputVolumeState?) -> OutputVolumeState? {
+        guard let finalScalar = scalar ?? held?.scalar else { return nil }
+        return OutputVolumeState(scalar: finalScalar, isMuted: isMuted ?? held?.isMuted)
+    }
+
+    static func mergedHeldVirtualVolume(live: OutputVolumeState?, held: OutputVolumeState?) -> OutputVolumeState? {
+        mergedPartialVolume(scalar: live?.scalar, isMuted: live?.isMuted, held: held)
+    }
+
     static func transferredNativeVolume(
         _ state: OutputVolumeState?, readDecibels: () -> Float?
     ) -> NativeVolumeState? {
-        guard let state else { return nil }
-        let isMuted = state.isMuted ?? false
-        if state.scalar == 0 { return NativeVolumeState(level: 0, isMuted: isMuted) }
-        guard let decibels = readDecibels() else { return nil }
-        return NativeVolumeState(decibels: decibels, isMuted: isMuted)
+        transferredNativeHandoff(outputUID: "", live: state, readDecibels: readDecibels)?.volume
+    }
+
+    static func transferredNativeHandoff(
+        outputUID: String,
+        live: OutputVolumeState?,
+        liveMuted: Bool? = nil,
+        readDecibels: () -> Float?
+    ) -> BackendVolumeHandoff? {
+        let isMuted = live?.isMuted ?? liveMuted ?? false
+        if live?.scalar == 0 {
+            return BackendVolumeHandoff(
+                outputUID: outputUID,
+                volume: NativeVolumeState(level: 0, isMuted: isMuted),
+                isLevelFromDecibels: true
+            )
+        }
+        if live != nil || isMuted {
+            if let decibels = readDecibels(),
+               let converted = NativeVolumeState(decibels: decibels, isMuted: isMuted) {
+                return BackendVolumeHandoff(
+                    outputUID: outputUID,
+                    volume: converted,
+                    isLevelFromDecibels: true
+                )
+            }
+        }
+        guard isMuted else { return nil }
+        return BackendVolumeHandoff(
+            outputUID: outputUID,
+            volume: NativeVolumeState(level: live?.scalar ?? 0, isMuted: true),
+            isLevelFromDecibels: false
+        )
     }
 
     static func prepareTransferredVolume(
@@ -601,6 +744,7 @@ final class NativeMetadataRetryRecovery {
     private var task: Task<Void, Never>?
     private var pendingCleanup: (@MainActor () -> Void)?
     private(set) var heldVirtualOutput: (id: AudioDeviceID, volume: OutputVolumeState?)?
+    private(set) var heldVolumeHandoff: BackendVolumeHandoff?
 
     var isPending: Bool {
         task != nil
@@ -611,6 +755,7 @@ final class NativeMetadataRetryRecovery {
         task?.cancel()
         task = nil
         heldVirtualOutput = nil
+        heldVolumeHandoff = nil
         targetOutputUID = nil
         ignoredRollbackUID = nil
         persistEnabledStateOnFailure = false
@@ -674,6 +819,7 @@ final class NativeMetadataRetryRecovery {
         },
         retryAttempt: @escaping @MainActor () -> Bool,
         heldVirtualOutput: (id: AudioDeviceID, volume: OutputVolumeState?)? = nil,
+        heldVolumeHandoff: BackendVolumeHandoff? = nil,
         onCancel: (@MainActor () -> Void)? = nil,
         onTargetUnavailable: @escaping @MainActor () -> Void = {},
         onRetryResult: @escaping @MainActor (_ succeeded: Bool, _ persistFailure: Bool) -> Void = { _, _ in }
@@ -687,6 +833,7 @@ final class NativeMetadataRetryRecovery {
         self.persistEnabledStateOnFailure = persistEnabledStateOnFailure
         self.wasEQEnabled = wasEQEnabled
         self.heldVirtualOutput = heldVirtualOutput
+        self.heldVolumeHandoff = heldVolumeHandoff
         pendingCleanup = onCancel
         let expectedGeneration = generation
         let pending = Task { @MainActor [weak self] in
@@ -700,6 +847,7 @@ final class NativeMetadataRetryRecovery {
                     let cleanup = self?.pendingCleanup
                     self?.pendingCleanup = nil
                     self?.heldVirtualOutput = nil
+                    self?.heldVolumeHandoff = nil
                     cleanup?()
                 }
             }
@@ -715,6 +863,7 @@ final class NativeMetadataRetryRecovery {
             let cleanup = self.pendingCleanup
             self.pendingCleanup = nil
             self.heldVirtualOutput = nil
+            self.heldVolumeHandoff = nil
             self.task = nil
             self.targetOutputUID = nil
             self.ignoredRollbackUID = nil
@@ -793,6 +942,7 @@ public final class AudioRouter: ObservableObject {
     private var blackHoleVolumeChangeTask: Task<Void, Never>?
     private var pendingBlackHoleVolumeChangeScopes: Set<AudioObjectPropertyScope> = []
     private var expectedBlackHoleOutputVolume: OutputVolumeState?
+    private var preUnityPhysicalOutputVolume: (uid: String, state: OutputVolumeState)?
     private var blackHoleInputVolumeEchoGuard = BlackHoleInputVolumeEchoGuard()
     private var blackHoleVolumeGeneration: UInt64 = 0
     private var monitoredBlackHoleDeviceID: AudioDeviceID?
@@ -895,19 +1045,53 @@ public final class AudioRouter: ObservableObject {
         }
 
         var handoff: BackendVolumeHandoff?
+        var heldVirtualVolume: OutputVolumeState?
+        var retryVirtualOutputID: AudioDeviceID?
+        var retainsHeldVirtualOutput = false
         if activeBackend == .native,
            let output = preferredOutputDevice(),
            activeOutputUID == output.uid,
            let volume = NativeVolumeControl.shared.volumeState(for: output.id) {
             handoff = BackendVolumeHandoff(outputUID: output.uid, volume: volume)
+        } else if wasRetryPending,
+                  let held = metadataRetry.heldVirtualOutput,
+                  currentSystemOutputDeviceID().map({ $0 == held.id }) ?? true,
+                  let output = preferredOutputDevice(),
+                  output.uid == metadataRetry.targetOutputUID {
+            retryVirtualOutputID = held.id
+            retainsHeldVirtualOutput = true
+            let liveVirtual = Self.outputVolumeState(for: held.id)
+            let virtualState = BlackHoleGainStaging.mergedHeldVirtualVolume(
+                live: liveVirtual,
+                held: held.volume
+            )
+            heldVirtualVolume = virtualState
+            if let resolvedHandoff = BackendVolumeHandoff.resolveRetryHandoff(
+                outputUID: output.uid,
+                liveVirtual: liveVirtual,
+                heldVirtual: held.volume,
+                prior: metadataRetry.heldVolumeHandoff,
+                readDecibelVolume: { Self.readBlackHoleDecibelVolume(held.id) }
+            ) {
+                handoff = resolvedHandoff
+            } else {
+                DiagnosticEventStore.shared.record("routing.volumeHandoff.skipped", details: ["reason": "read"])
+            }
         }
+        metadataRetry.cancel(runCleanup: !retainsHeldVirtualOutput)
         let switched = enableEQRouting(
             forceRestart: true,
             reason: .bufferPreferenceChanged,
-            volumeHandoff: handoff
+            volumeHandoff: handoff,
+            retryVirtualOutputID: retryVirtualOutputID,
+            heldVirtualVolume: heldVirtualVolume
         )
-        if wasRetryPending, switched || !metadataRetry.isPending {
-            AudioEngine.shared.resolveDeferredEnable(succeeded: switched)
+        if wasRetryPending {
+            if switched {
+                AudioEngine.shared.resolveDeferredEnable(succeeded: true)
+            } else if !metadataRetry.isPending {
+                AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
+            }
         }
     }
 
@@ -919,7 +1103,7 @@ public final class AudioRouter: ObservableObject {
         if preference == .blackHole, let held = metadataRetry.heldVirtualOutput,
            currentSystemOutputDevice()?.id == held.id, let output = preferredOutputDevice(),
            output.uid == metadataRetry.targetOutputUID {
-            guard let volume = held.volume ?? Self.outputVolumeState(for: held.id) else {
+            guard let volume = Self.readHeldVirtualVolume(for: held.id, merging: held.volume) else {
                 DiagnosticEventStore.shared.record(
                     "routing.volumeHandoff.failed",
                     details: ["reason": "virtualVolumeRead"]
@@ -947,8 +1131,11 @@ public final class AudioRouter: ObservableObject {
                       NativeVolumeControl.needsSoftwareVolume(output.id),
                       let virtualOutput = blackHoleOutputDevice(),
                       currentSystemOutputDevice()?.id == virtualOutput.id {
-                if let volume = Self.readBlackHoleVolume(virtualOutput.id) {
-                    handoff = BackendVolumeHandoff(outputUID: output.uid, volume: volume)
+                if let resolvedHandoff = Self.readBlackHoleNativeHandoff(
+                    deviceID: virtualOutput.id,
+                    outputUID: output.uid
+                ) {
+                    handoff = resolvedHandoff
                 } else {
                     DiagnosticEventStore.shared.record("routing.volumeHandoff.skipped", details: ["reason": "read"])
                 }
@@ -983,8 +1170,8 @@ public final class AudioRouter: ObservableObject {
             return nil
         }
         saveCurrentSystemOutputDevice()
-        setAsDefaultOutputDevice(virtual)
-        guard currentSystemOutputDevice()?.id == virtual.id else {
+        guard setAsDefaultOutputDevice(virtual),
+              currentSystemOutputDevice()?.id == virtual.id else {
             setAsDefaultOutputDevice(physicalOutput)
             DiagnosticEventStore.shared.record("routing.volumeHandoff.failed", details: ["reason": "switchToVirtual"])
             return nil
@@ -1319,7 +1506,8 @@ public final class AudioRouter: ObservableObject {
         blackHoleSampleRate: Double? = nil,
         allowMetadataRetry: Bool = true,
         volumeHandoff: BackendVolumeHandoff? = nil,
-        retryVirtualOutputID: AudioDeviceID? = nil
+        retryVirtualOutputID: AudioDeviceID? = nil,
+        heldVirtualVolume: OutputVolumeState? = nil
     ) -> Bool {
         guard !isTestHost else { return false }
         if wakeRecovery.isSuspended {
@@ -1345,7 +1533,19 @@ public final class AudioRouter: ObservableObject {
         } else {
             nil
         }
-        let heldVirtualOutput = deferredVirtualOutputID.map { (id: $0, volume: Self.outputVolumeState(for: $0)) }
+        let handoffVolume = volumeHandoff?.volume
+        let fallbackVirtualVolume: OutputVolumeState? = heldVirtualVolume ?? handoffVolume.flatMap {
+            let scalar: Float = $0
+                .level == 0 ? 0 : (deferredVirtualOutputID.flatMap { Self.outputVolumeState(for: $0)?.scalar } ?? 0)
+            return $0.isMuted || $0.level == 0 ? OutputVolumeState(scalar: scalar, isMuted: $0.isMuted) : nil
+        }
+        let heldVirtualOutput = deferredVirtualOutputID.map { id in
+            let live = Self.outputVolumeState(for: id)
+            let volume = live.map {
+                OutputVolumeState(scalar: $0.scalar, isMuted: $0.isMuted ?? fallbackVirtualVolume?.isMuted)
+            } ?? fallbackVirtualVolume
+            return (id: id, volume: volume)
+        }
         var metadataRestorationRetryable = false
         var attemptedOutputUID: String?
         var rollbackDefaultOutputUID: String?
@@ -1379,9 +1579,17 @@ public final class AudioRouter: ObservableObject {
                 if deferredVirtualOutputID != nil, allowMetadataRetry, metadataRestorationRetryable,
                    attemptedOutputUID?.isEmpty == false { return false }
                 guard let virtualID = deferredVirtualOutputID ?? previousVirtualOutputID else { return false }
-                return self.currentSystemOutputDevice()?.id == virtualID
+                return self.currentSystemOutputDeviceID().map { $0 == virtualID }
+                    ?? (deferredVirtualOutputID != nil || previousVirtualOutputID != nil)
             },
-            restoreOutput: { self.restoreOriginalSystemOutputDevice() }
+            restoreOutput: {
+                if self.restoreOriginalSystemOutputDevice() == nil {
+                    DiagnosticEventStore.shared.record(
+                        "routing.defaultOutput.restoreFailed",
+                        details: ["reason": "preservedOutputCleanup"]
+                    )
+                }
+            }
         )
         let effectivePersistFailure = reason == .request ? persistEnabledStateOnFailure : false
         if metadataRetry.scheduleRetryIfNeeded(
@@ -1412,21 +1620,41 @@ public final class AudioRouter: ObservableObject {
             },
             retryAttempt: { [weak self] in
                 guard let self else { return false }
+                let retryHandoff: BackendVolumeHandoff? = if let targetUID = attemptedOutputUID {
+                    BackendVolumeHandoff.resolveRetryHandoff(
+                        outputUID: targetUID,
+                        liveVirtual: deferredVirtualOutputID.flatMap { Self.outputVolumeState(for: $0) },
+                        heldVirtual: heldVirtualOutput?.volume,
+                        prior: volumeHandoff,
+                        readDecibelVolume: {
+                            deferredVirtualOutputID.flatMap { Self.readBlackHoleDecibelVolume($0) }
+                        }
+                    )
+                } else {
+                    volumeHandoff
+                }
                 return self.enableEQRouting(
                     forceRestart: true,
                     persistEnabledStateOnFailure: effectivePersistFailure,
                     reason: reason,
                     blackHoleSampleRate: blackHoleSampleRate,
                     allowMetadataRetry: false,
-                    volumeHandoff: volumeHandoff,
-                    retryVirtualOutputID: deferredVirtualOutputID
+                    volumeHandoff: retryHandoff,
+                    retryVirtualOutputID: deferredVirtualOutputID,
+                    heldVirtualVolume: heldVirtualOutput?.volume
                 )
             },
             heldVirtualOutput: heldVirtualOutput,
+            heldVolumeHandoff: volumeHandoff,
             onCancel: { [weak self] in
                 guard let self, let deferredVirtualOutputID,
-                      currentSystemOutputDevice()?.id == deferredVirtualOutputID else { return }
-                restoreOriginalSystemOutputDevice()
+                      currentSystemOutputDeviceID().map({ $0 == deferredVirtualOutputID }) ?? true else { return }
+                if restoreOriginalSystemOutputDevice() == nil {
+                    DiagnosticEventStore.shared.record(
+                        "routing.defaultOutput.restoreFailed",
+                        details: ["reason": "retryCancelCleanup"]
+                    )
+                }
             },
             onTargetUnavailable: {
                 AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
@@ -1494,12 +1722,13 @@ public final class AudioRouter: ObservableObject {
         }
 
         let transferredVolume = volumeHandoff?.volume(for: physicalOutput.uid)
-        let currentOutputID = currentSystemOutputDevice()?.id
+        let currentOutputID = currentSystemOutputDeviceID()
         let virtualOutputID = blackHoleOutputDevice()?.id
         let isUsingBlackHoleOutput = virtualOutputID != nil && currentOutputID == virtualOutputID
         let preservesBlackHoleOutput = activeBackend == .blackHole && backendPreference != .native &&
             reason == .sampleRateChanged && isUsingBlackHoleOutput
-        let defersPhysicalOutput = isUsingBlackHoleOutput && currentOutputID == deferredVirtualOutputID
+        let defersPhysicalOutput = (isUsingBlackHoleOutput && currentOutputID == deferredVirtualOutputID) ||
+            (currentOutputID == nil && deferredVirtualOutputID != nil)
         var preservedBlackHoleVolume: OutputVolumeState?
         if volumeHandoff?.outputUID == physicalOutput.uid, let prepared = volumeHandoff?.preparedVirtualOutput,
            prepared.id == currentOutputID, prepared.id == virtualOutputID {
@@ -1571,7 +1800,8 @@ public final class AudioRouter: ObservableObject {
                 persistEnabledStateOnFailure: persistFailure && !(allowMetadataRetry && nativeMetadataRetryable),
                 preferredSampleRate: blackHoleSampleRate,
                 preservedVirtualVolume: preservedBlackHoleVolume,
-                transferredVolume: transferredVolume
+                transferredVolume: transferredVolume,
+                preservesPreUnityVolume: preservesBlackHoleOutput
             ) },
             onFallback: {
                 DiagnosticEventStore.shared.record("routing.native.fallback", details: ["reason": "startFailed"])
@@ -1594,7 +1824,16 @@ public final class AudioRouter: ObservableObject {
         }
 
         let previousDefaultOutput = currentSystemOutputDevice()
-        if !defersPhysicalOutput { setAsDefaultOutputDevice(output) }
+        if !defersPhysicalOutput, !setAsDefaultOutputDevice(output) {
+            DiagnosticEventStore.shared.record(
+                "routing.enable.failed",
+                details: ["backend": "native", "reason": "defaultOutput"]
+            )
+            if persistEnabledStateOnFailure {
+                UserDefaults.standard.set(false, forKey: "eqWasEnabled")
+            }
+            return false
+        }
         let volume = NativeVolumeControl.shared
         let initialGain = volume.prepare(
             outputID: output.id,
@@ -1616,6 +1855,18 @@ public final class AudioRouter: ObservableObject {
             AudioEngine.shared.reapplyCurrentFilters()
         }) {
         case let .success(info):
+            if defersPhysicalOutput, !setAsDefaultOutputDevice(output) {
+                nativeEngine.stop()
+                volume.stop()
+                processTapEngineStorage = nil
+                nativeBufferApplication = nil
+                CoreAudioEngine.shared.stop()
+                DiagnosticEventStore.shared.record(
+                    "routing.enable.failed",
+                    details: ["backend": "native", "reason": "defaultOutput"]
+                )
+                return false
+            }
             processTapEngineStorage = nativeEngine
             nativeBufferApplication = NativeBufferApplication(
                 preference: bufferPreference,
@@ -1628,7 +1879,6 @@ public final class AudioRouter: ObservableObject {
             volume.activate(persistVolume: transferredVolume != nil) { [weak nativeEngine] gain in
                 nativeEngine?.setOutputVolumeGain(gain)
             }
-            if defersPhysicalOutput { setAsDefaultOutputDevice(output) }
             DiagnosticEventStore.shared.record(
                 "routing.enable.succeeded",
                 details: [
@@ -1661,8 +1911,9 @@ public final class AudioRouter: ObservableObject {
                 case .none:
                     break
                 case let .restore(outputToRestore):
-                    setAsDefaultOutputDevice(outputToRestore)
-                    onRollbackDefaultOutput(outputToRestore.uid)
+                    if setAsDefaultOutputDevice(outputToRestore) {
+                        onRollbackDefaultOutput(outputToRestore.uid)
+                    }
                 case .recoverPhysicalOutput:
                     if let restoredUID = restoreOriginalSystemOutputDevice()?.uid {
                         onRollbackDefaultOutput(restoredUID)
@@ -1688,7 +1939,8 @@ public final class AudioRouter: ObservableObject {
         persistEnabledStateOnFailure: Bool,
         preferredSampleRate: Double? = nil,
         preservedVirtualVolume: OutputVolumeState? = nil,
-        transferredVolume: NativeVolumeState? = nil
+        transferredVolume: NativeVolumeState? = nil,
+        preservesPreUnityVolume: Bool = false
     ) -> Bool {
         guard let blackHoleDevice = inputDevices
             .first(where: { $0.name.lowercased().contains(AppConstants.DeviceNames.blackHoleLowercase) }) else {
@@ -1699,6 +1951,9 @@ public final class AudioRouter: ObservableObject {
 
         activeInputUID = blackHoleDevice.uid
         activeOutputUID = physicalOutput.uid
+        if !preservesPreUnityVolume || preUnityPhysicalOutputVolume?.uid != physicalOutput.uid {
+            preUnityPhysicalOutputVolume = nil
+        }
         saveCurrentSystemOutputDevice()
 
         let preparedVolume = preservedVirtualVolume == nil
@@ -1713,6 +1968,7 @@ public final class AudioRouter: ObservableObject {
                 physicalDevice: physicalOutput.id,
                 virtualDevice: blackHoleDevice.id,
                 read: Self.outputVolumeState,
+                hasVolumeControl: Self.hasOutputVolumeProperty,
                 write: { state, deviceID in
                     Self.applyOutputVolumeState(
                         state,
@@ -1740,8 +1996,14 @@ public final class AudioRouter: ObservableObject {
             DiagnosticEventStore.shared.record("routing.enable.failed", details: ["reason": "engineStop"])
             return false
         }
-        if preservedVirtualVolume == nil {
-            setAsDefaultOutputDevice(blackHoleDevice)
+        if preservedVirtualVolume == nil, !setAsDefaultOutputDevice(blackHoleDevice) {
+            activeInputUID = nil
+            activeOutputUID = nil
+            DiagnosticEventStore.shared.record(
+                "routing.enable.failed",
+                details: ["backend": "blackHole", "reason": "defaultOutput"]
+            )
+            return false
         }
         removeBlackHoleVolumeListeners()
         engine.setup(
@@ -1758,6 +2020,7 @@ public final class AudioRouter: ObservableObject {
                 virtualDevice: blackHoleDevice.id,
                 preserving: expectedVolume,
                 read: Self.outputVolumeState,
+                hasVolumeControl: Self.hasOutputVolumeProperty,
                 write: { state, deviceID in
                     Self.applyOutputVolumeState(
                         state,
@@ -1782,9 +2045,14 @@ public final class AudioRouter: ObservableObject {
             return false
         }
 
+        if !(preservesPreUnityVolume && preUnityPhysicalOutputVolume?.uid == physicalOutput.uid) {
+            let capturedPreUnityPhysicalVolume = Self.outputVolumeState(for: physicalOutput.id)
+            preUnityPhysicalOutputVolume = capturedPreUnityPhysicalVolume.map { (physicalOutput.uid, $0) }
+        }
         let physicalUnityReady = BlackHoleGainStaging.setPhysicalOutputToUnity(
             physicalOutput.id,
             read: Self.outputVolumeState,
+            hasVolumeControl: Self.hasOutputVolumeProperty,
             write: { state, deviceID in
                 Self.applyOutputVolumeState(
                     state,
@@ -1943,7 +2211,10 @@ public final class AudioRouter: ObservableObject {
             }
 
             // Route system output to BlackHole and start CoreAudioEngine
-            setAsDefaultOutputDevice(blackHoleInput)
+            guard setAsDefaultOutputDevice(blackHoleInput) else {
+                errorLog("Cannot set BlackHole as default output for test routing", category: .routing)
+                return
+            }
             CoreAudioEngine.shared.setup(
                 inputDevice: blackHoleInput.id,
                 outputDevice: physicalOutput.id
@@ -2012,8 +2283,9 @@ public final class AudioRouter: ObservableObject {
         }
     }
 
-    func setAsDefaultOutputDevice(_ device: AudioDevice) {
-        guard !isTestHost else { return }
+    @discardableResult
+    func setAsDefaultOutputDevice(_ device: AudioDevice, showAlertOnFailure: Bool = true) -> Bool {
+        guard !isTestHost else { return false }
         defaultOutputRequestGeneration &+= 1
         let requestGeneration = defaultOutputRequestGeneration
         var propertyAddress = AudioObjectPropertyAddress(
@@ -2056,14 +2328,15 @@ public final class AudioRouter: ObservableObject {
                 var currentDeviceID: AudioDeviceID = 0
                 var size = UInt32(MemoryLayout<AudioDeviceID>.size)
 
-                if AudioObjectGetPropertyData(
+                let readStatus = AudioObjectGetPropertyData(
                     AudioObjectID(kAudioObjectSystemObject),
                     &checkAddress,
                     0,
                     nil,
                     &size,
                     &currentDeviceID
-                ) == noErr {
+                )
+                if readStatus == noErr {
                     if currentDeviceID != device.id {
                         DiagnosticEventStore.shared.record(
                             "routing.defaultOutput.verified",
@@ -2075,12 +2348,51 @@ public final class AudioRouter: ObservableObject {
                             category: .routing
                         )
                         self.showManualSetupAlert(targetDevice: device.name)
+                        if DefaultOutputVerificationPolicy.shouldRecoverStuckVirtualOutput(
+                            activeBackend: self.activeBackend,
+                            activeOutputUID: self.activeOutputUID,
+                            targetUID: device.uid,
+                            observedSystemOutputID: currentDeviceID,
+                            virtualOutputID: self.blackHoleOutputDevice()?.id
+                        ) {
+                            self.recoverStuckVirtualDefaultOutput(target: device)
+                        } else if DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+                            activeBackend: self.activeBackend,
+                            activeInputUID: self.activeInputUID,
+                            targetUID: device.uid,
+                            observedSystemOutputID: currentDeviceID,
+                            virtualOutputID: self.blackHoleOutputDevice()?.id,
+                            targetDeviceID: device.id
+                        ) {
+                            self.abortUnroutedBlackHole()
+                        }
                     } else {
                         DiagnosticEventStore.shared.record(
                             "routing.defaultOutput.verified",
                             details: ["result": "success"]
                         )
                         dlog("Verified: System output is now \(device.name)", category: .routing)
+                    }
+                } else {
+                    DiagnosticEventStore.shared.record(
+                        "routing.defaultOutput.verified",
+                        details: ["result": "readFailed", "status": "\(readStatus)"]
+                    )
+                    dlog(
+                        "Failed to verify system output switch to \(device.name): \(readStatus)",
+                        level: .warning,
+                        category: .routing
+                    )
+                    if DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+                        activeBackend: self.activeBackend,
+                        activeInputUID: self.activeInputUID,
+                        targetUID: device.uid,
+                        observedSystemOutputID: nil,
+                        virtualOutputID: self.blackHoleOutputDevice()?.id,
+                        targetDeviceID: device.id
+                    ) {
+                        self.showManualSetupAlert(targetDevice: device.name)
+                        self.abortUnroutedBlackHole()
                     }
                 }
             }
@@ -2090,8 +2402,43 @@ public final class AudioRouter: ObservableObject {
                 details: ["outputKind": diagnosticDeviceKind(device), "result": "failed", "status": "\(status)"]
             )
             errorLog("Failed to set default output: \(status)", category: .routing)
-            self.showManualSetupAlert(targetDevice: device.name)
+            if showAlertOnFailure {
+                self.showManualSetupAlert(targetDevice: device.name)
+            }
+            return false
         }
+        return true
+    }
+
+    private func recoverStuckVirtualDefaultOutput(target: AudioDevice) {
+        let virtualVolume = blackHoleOutputDevice().flatMap { Self.outputVolumeState(for: $0.id) }
+        guard stopActiveBackendForRestart(restoreSystemOutput: false) else { return }
+        if backendPreference == .automatic,
+           startBlackHoleRouting(
+               output: target,
+               persistEnabledStateOnFailure: false,
+               preservedVirtualVolume: virtualVolume
+           ) {
+            return
+        }
+        restoreOriginalSystemOutputDevice()
+        AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
+    }
+
+    private func abortUnroutedBlackHole() {
+        let stagedPhysical = activeOutputUID.flatMap { uid in
+            outputDevices.first(where: { $0.uid == uid })
+        }
+        let savedPreUnity = preUnityPhysicalOutputVolume
+        let restoredUID = originalSystemOutputDevice?.uid
+            ?? UserDefaults.standard.string(forKey: originalOutputUIDKey)
+        disableEQRouting(persistEnabledState: false)
+        preUnityPhysicalOutputVolume = nil
+        if let stagedPhysical,
+           stagedPhysical.uid != restoredUID {
+            _ = restoreVolume(to: stagedPhysical, from: blackHoleOutputDevice(), fallback: savedPreUnity)
+        }
+        AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
     }
 
     // MARK: - System Output Device Management
@@ -2121,7 +2468,7 @@ public final class AudioRouter: ObservableObject {
         dlog("Saved original system output: \(device.name)", category: .routing)
     }
 
-    private func currentSystemOutputDevice() -> AudioDevice? {
+    private func currentSystemOutputDeviceID() -> AudioDeviceID? {
         var propertyAddress = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -2141,6 +2488,11 @@ public final class AudioRouter: ObservableObject {
         )
 
         guard status == noErr else { return nil }
+        return deviceID
+    }
+
+    private func currentSystemOutputDevice() -> AudioDevice? {
+        guard let deviceID = currentSystemOutputDeviceID() else { return nil }
         return outputDevices.first(where: { $0.id == deviceID })
     }
 
@@ -2166,38 +2518,29 @@ public final class AudioRouter: ObservableObject {
     @discardableResult
     func restoreOriginalSystemOutputDevice() -> AudioDevice? {
         guard !isTestHost else { return nil }
+        defer { preUnityPhysicalOutputVolume = nil }
         // Only attempt a device that is actually enumerated right now — trying
         // one that just vanished (e.g. the USB DAC we're disabling EQ because
         // of) always fails and pops the "manual setup required" alert for a
         // routine unplug instead of a real problem.
+        var candidates: [AudioDevice] = []
         if let originalDevice = originalSystemOutputDevice,
            let currentDevice = outputDevices.first(where: { $0.uid == originalDevice.uid }) {
-            dlog("Restoring original system output: \(currentDevice.name)", category: .routing)
-            restoreSystemOutput(to: currentDevice)
-            return currentDevice
+            candidates.append(currentDevice)
         }
-
-        // Fallback: recover by persisted UID (e.g. after a crash left no in-memory value).
         if let savedUID = UserDefaults.standard.string(forKey: originalOutputUIDKey),
            let recovered = outputDevices.first(where: {
                $0.uid == savedUID &&
                    !$0.name.lowercased().contains(AppConstants.DeviceNames.blackHoleLowercase)
-           }) {
-            dlog("Restoring original system output by UID: \(recovered.name)", category: .routing)
-            restoreSystemOutput(to: recovered)
-            return recovered
+           }),
+           !candidates.contains(where: { $0.uid == recovered.uid }) {
+            candidates.append(recovered)
         }
-
-        // Last resort: any non-BlackHole physical output so the user keeps hearing sound.
-        if let physical = findBestPhysicalOutputDevice() {
-            dlog(
-                "No saved original; falling back to physical output: \(physical.name)",
-                level: .warning,
-                category: .routing
-            )
-            restoreSystemOutput(to: physical)
-            return physical
-        } else {
+        if let physical = findBestPhysicalOutputDevice(),
+           !candidates.contains(where: { $0.uid == physical.uid }) {
+            candidates.append(physical)
+        }
+        guard !candidates.isEmpty else {
             dlog(
                 "No original system output device saved and no physical fallback found",
                 level: .warning,
@@ -2205,13 +2548,67 @@ public final class AudioRouter: ObservableObject {
             )
             return nil
         }
+        for candidate in candidates {
+            dlog("Restoring original system output: \(candidate.name)", category: .routing)
+            if restoreSystemOutput(to: candidate, showAlertOnFailure: false) {
+                return candidate
+            }
+        }
+        if let first = candidates.first {
+            showManualSetupAlert(targetDevice: first.name)
+        }
+        return nil
     }
 
-    private func restoreSystemOutput(to device: AudioDevice) {
-        if let blackHole = blackHoleOutputDevice() {
-            transferOutputVolume(from: blackHole, to: device)
+    @discardableResult
+    private func restoreSystemOutput(to device: AudioDevice, showAlertOnFailure: Bool = true) -> Bool {
+        let fallback = preUnityPhysicalOutputVolume
+        if restoreVolume(to: device, from: blackHoleOutputDevice(), fallback: fallback),
+           fallback?.uid == device.uid {
+            preUnityPhysicalOutputVolume = nil
         }
-        setAsDefaultOutputDevice(device)
+        return setAsDefaultOutputDevice(device, showAlertOnFailure: showAlertOnFailure)
+    }
+
+    @discardableResult
+    private func restoreVolume(
+        to device: AudioDevice,
+        from blackHole: AudioDevice?,
+        fallback: (uid: String, state: OutputVolumeState)?
+    ) -> Bool {
+        let fallbackState = fallback?.uid == device.uid ? fallback?.state : nil
+        let restored = OutputVolumeFallbackRestore.restore(
+            deviceID: device.id,
+            virtualID: blackHole?.id,
+            fallback: fallbackState,
+            transfer: { [weak self] sourceID, destinationID in
+                guard let self,
+                      let source = outputDevices.first(where: { $0.id == sourceID }),
+                      let destination = outputDevices.first(where: { $0.id == destinationID }) else {
+                    return false
+                }
+                return transferOutputVolume(from: source, to: destination)
+            },
+            read: Self.outputVolumeState,
+            write: { state, observed, deviceID in
+                Self.applyOutputVolumeState(state, replacing: observed, to: deviceID)
+            }
+        )
+        if !restored, blackHole != nil || fallbackState != nil {
+            DiagnosticEventStore.shared.record(
+                "routing.volumeRestore.failed",
+                details: [
+                    "outputKind": diagnosticDeviceKind(device),
+                    "hadPreUnityFallback": "\(fallbackState != nil)"
+                ]
+            )
+            dlog(
+                "Failed to restore output volume for \(device.name)",
+                level: .warning,
+                category: .routing
+            )
+        }
+        return restored
     }
 
     private func blackHoleOutputDevice() -> AudioDevice? {
@@ -2329,6 +2726,25 @@ public final class AudioRouter: ObservableObject {
         }
     }
 
+    private static func readBlackHoleNativeHandoff(
+        deviceID: AudioDeviceID,
+        outputUID: String
+    ) -> BackendVolumeHandoff? {
+        let probe = outputVolumeReadProbe(for: deviceID)
+        let live = probe.scalar.flatMap { OutputVolumeState(scalar: $0, isMuted: probe.isMuted) }
+        return BlackHoleGainStaging.transferredNativeHandoff(
+            outputUID: outputUID,
+            live: live,
+            liveMuted: probe.isMuted,
+            readDecibels: { readBlackHoleDecibels(deviceID) }
+        )
+    }
+
+    nonisolated private static func readBlackHoleDecibelVolume(_ deviceID: AudioDeviceID) -> NativeVolumeState? {
+        guard let decibels = readBlackHoleDecibels(deviceID) else { return nil }
+        return NativeVolumeState(decibels: decibels, isMuted: false)
+    }
+
     private static func applyBlackHoleVolume(
         _ volume: NativeVolumeState, to deviceID: AudioDeviceID
     ) -> OutputVolumeState? {
@@ -2375,24 +2791,40 @@ public final class AudioRouter: ObservableObject {
         return value
     }
 
-    nonisolated private static func outputVolumeState(for deviceID: AudioDeviceID) -> OutputVolumeState? {
+    nonisolated private static func hasOutputVolumeProperty(for deviceID: AudioDeviceID) -> Bool {
         var volumeAddress = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyVolumeScalar,
             mScope: kAudioObjectPropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
-        guard AudioObjectHasProperty(deviceID, &volumeAddress) else { return nil }
+        return AudioObjectHasProperty(deviceID, &volumeAddress)
+    }
 
-        var scalar: Float = 0
-        var volumeSize = UInt32(MemoryLayout<Float>.size)
-        guard AudioObjectGetPropertyData(
-            deviceID,
-            &volumeAddress,
-            0,
-            nil,
-            &volumeSize,
-            &scalar
-        ) == noErr else { return nil }
+    nonisolated private static func outputVolumeReadProbe(
+        for deviceID: AudioDeviceID
+    ) -> (scalar: Float?, isMuted: Bool?) {
+        var scalar: Float?
+        if hasOutputVolumeProperty(for: deviceID) {
+            var volumeAddress = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyVolumeScalar,
+                mScope: kAudioObjectPropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var rawScalar: Float = 0
+            var volumeSize = UInt32(MemoryLayout<Float>.size)
+            if AudioObjectGetPropertyData(
+                deviceID,
+                &volumeAddress,
+                0,
+                nil,
+                &volumeSize,
+                &rawScalar
+            ) == noErr,
+                volumeSize == MemoryLayout<Float>.size,
+                rawScalar.isFinite {
+                scalar = rawScalar
+            }
+        }
 
         var muteAddress = AudioObjectPropertyAddress(
             mSelector: kAudioDevicePropertyMute,
@@ -2409,13 +2841,28 @@ public final class AudioRouter: ObservableObject {
                                     nil,
                                     &muteSize,
                                     &muteValue
-                                ) == noErr {
+                                ) == noErr,
+                                muteSize == MemoryLayout<UInt32>.size {
             muteValue != 0
         } else {
             nil
         }
 
-        return OutputVolumeState(scalar: scalar, isMuted: isMuted)
+        return (scalar, isMuted)
+    }
+
+    nonisolated private static func readHeldVirtualVolume(
+        for deviceID: AudioDeviceID,
+        merging held: OutputVolumeState?
+    ) -> OutputVolumeState? {
+        let probe = outputVolumeReadProbe(for: deviceID)
+        return BlackHoleGainStaging.mergedPartialVolume(scalar: probe.scalar, isMuted: probe.isMuted, held: held)
+    }
+
+    nonisolated private static func outputVolumeState(for deviceID: AudioDeviceID) -> OutputVolumeState? {
+        let probe = outputVolumeReadProbe(for: deviceID)
+        guard let scalar = probe.scalar else { return nil }
+        return OutputVolumeState(scalar: scalar, isMuted: probe.isMuted)
     }
 
     nonisolated private static func applyOutputVolumeState(
@@ -2454,21 +2901,20 @@ public final class AudioRouter: ObservableObject {
             mElement: kAudioObjectPropertyElementMain
         )
         var canSetMute: DarwinBoolean = false
-        guard AudioObjectHasProperty(deviceID, &muteAddress),
-              AudioObjectIsPropertySettable(deviceID, &muteAddress, &canSetMute) == noErr,
-              canSetMute.boolValue else { return true }
+        guard AudioObjectHasProperty(deviceID, &muteAddress) else { return true }
+        guard AudioObjectIsPropertySettable(deviceID, &muteAddress, &canSetMute) == noErr,
+              canSetMute.boolValue else { return false }
 
         var muteValue: UInt32 = isMuted ? 1 : 0
         let muteSize = UInt32(MemoryLayout<UInt32>.size)
-        _ = AudioObjectSetPropertyData(
+        return AudioObjectSetPropertyData(
             deviceID,
             &muteAddress,
             0,
             nil,
             muteSize,
             &muteValue
-        )
-        return true
+        ) == noErr
     }
 
     private func installBlackHoleVolumeListeners(

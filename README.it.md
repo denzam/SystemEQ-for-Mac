@@ -33,7 +33,7 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 
 ### Funzioni principali
 
-- **EQ Parametrico 10/31 bande** — Elaborazione audio professionale con filtri biquad
+- **EQ Parametrico 10/31 bande** — Elaborazione audio con filtri biquad
 - **Database AutoEQ** — 8.666 modelli di cuffie, 8.851 preset (SQLite, 18 MiB)
 - **Visualizzazione in tempo reale** — Spettro, Forma d'onda, Particelle, Psichedelico
 - **Modulo di calibrazione** — Test dell'udito + profili personalizzati + confronto A/B
@@ -208,6 +208,8 @@ Puoi includere nella ricerca anche il nome dell’autore del preset, ad esempio 
 - FFT in tempo reale a 60 FPS
 
 ### Regolazione Soggettiva Stanza e Trova Risonanze
+
+Entrambi gli strumenti si trovano in **Calibrazione → Stanza (Altoparlanti)**:
 
 - Usa **Regolazione Soggettiva Stanza** per impostare la risposta della stanza a orecchio
 - Usa **Trova Risonanze** per trovare frequenze rimbombanti o squillanti e creare un filtro notch correttivo

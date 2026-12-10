@@ -389,4 +389,42 @@ final class QRCalibrationResultMapperTests: XCTestCase {
         XCTAssertEqual(updated?.notes, "updated")
         XCTAssertEqual(updated?.notchFilters.map(\.frequency), [250])
     }
+
+    func testCanApplyCorrectionsRejectsClippedLowSnrAndEmptySuggestions() {
+        func makeResult(clipped: Bool, snrDb: Double, suggestions: [PhoneMicSuggestion]) -> PhoneMicAnalysisResult {
+            PhoneMicAnalysisResult(
+                sampleRate: 48000,
+                durationSeconds: 5.5,
+                syncOffsetSeconds: 0.2,
+                peakLevel: clipped ? 1.0 : 0.4,
+                clipped: clipped,
+                noiseFloorDbfs: -60,
+                signalRmsDbfs: -60 + snrDb,
+                snrDb: snrDb,
+                bandsHz: [125],
+                rawDb: [-20],
+                relativeDb: [6],
+                smoothedDb: [6],
+                suggestions: suggestions,
+                warnings: []
+            )
+        }
+
+        let validSuggestion = [PhoneMicSuggestion(frequencyHz: 125, excessDb: 6, recommendedGainDb: -4.5, qFactor: 5)]
+        XCTAssertTrue(QRCalibrationResultMapper.canApplyCorrections(
+            from: makeResult(clipped: false, snrDb: 20, suggestions: validSuggestion)
+        ))
+        XCTAssertFalse(QRCalibrationResultMapper.canApplyCorrections(
+            from: makeResult(clipped: true, snrDb: 20, suggestions: validSuggestion)
+        ))
+        XCTAssertFalse(QRCalibrationResultMapper.canApplyCorrections(
+            from: makeResult(clipped: false, snrDb: 1.5, suggestions: validSuggestion)
+        ))
+        XCTAssertFalse(QRCalibrationResultMapper.canApplyCorrections(
+            from: makeResult(clipped: false, snrDb: .nan, suggestions: validSuggestion)
+        ))
+        XCTAssertFalse(QRCalibrationResultMapper.canApplyCorrections(
+            from: makeResult(clipped: false, snrDb: 20, suggestions: [])
+        ))
+    }
 }

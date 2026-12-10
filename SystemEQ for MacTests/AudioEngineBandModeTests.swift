@@ -4768,6 +4768,412 @@ final class CalibrationProfileTests: XCTestCase {
         }
     }
 
+    func testReapplyCurrentFiltersPreservesManualPreampAtSameRateAndDeepensOnRateChange() throws {
+        try withProfile { engine, _, core, _ in
+            engine.applyEQValues([Float](repeating: 0, count: 10))
+            engine.autoNormalizeCalibrationProfiles = true
+            core.rebuildActiveEQFilter(sampleRate: 48000)
+            engine.setPreampGain(-15)
+            XCTAssertEqual(engine.preampGain, -15, accuracy: 0.001)
+
+            // Route/buffer restart at unchanged rate must keep manual -15 dB preamp.
+            engine.reapplyCurrentFilters()
+            XCTAssertEqual(engine.preampGain, -15, accuracy: 0.001)
+            XCTAssertEqual(core.activeLinearResponse.preampDB, -15, accuracy: 0.01)
+
+            // Rate change where recommended preamp is milder (-6 dB) still keeps -15 dB.
+            let mildBoost = AutoEQSourceFilter(frequency: 1000, gain: 6, q: 2, type: .peak)
+            XCTAssertTrue(engine.applyDirectEQ([mildBoost], preamp: -15))
+            core.rebuildActiveEQFilter(sampleRate: 44100)
+            engine.reapplyCurrentFilters()
+            XCTAssertEqual(engine.preampGain, -15, accuracy: 0.001)
+
+            // Rate change requiring deeper attenuation deepens preamp safely.
+            engine.setPreampGain(-2)
+            XCTAssertEqual(engine.preampGain, -2, accuracy: 0.001)
+            core.rebuildActiveEQFilter(sampleRate: 96000)
+            engine.reapplyCurrentFilters()
+            XCTAssertLessThan(engine.preampGain, -2)
+        }
+    }
+
+    func testCalibrationComparisonRestorePreservesActiveABProfile() {
+        let profileA = CalibrationProfile(
+            name: "Profile A", type: .equalLoudness, bands: [Float](repeating: 1, count: 31)
+        )
+        let profileB = CalibrationProfile(
+            name: "Profile B", type: .equalLoudness, bands: [Float](repeating: -1, count: 31)
+        )
+        XCTAssertEqual(
+            CalibrationComparisonPolicy.profileToRestore(isComparingA: true, profileA: profileA, profileB: profileB),
+            profileA
+        )
+        XCTAssertEqual(
+            CalibrationComparisonPolicy.profileToRestore(isComparingA: false, profileA: profileA, profileB: profileB),
+            profileB
+        )
+        XCTAssertEqual(
+            CalibrationComparisonPolicy.profileToRestore(isComparingA: true, profileA: nil, profileB: profileB),
+            profileB
+        )
+        XCTAssertNil(
+            CalibrationComparisonPolicy.profileToRestore(isComparingA: true, profileA: nil, profileB: nil)
+        )
+    }
+
+    func testCalibrationComparisonStateHandlesNilActiveProfileEmptySlotAndClose() {
+        let profileA1 = CalibrationProfile(
+            name: "A1", type: .equalLoudness, bands: [Float](repeating: 1, count: 31)
+        )
+        let profileA2 = CalibrationProfile(
+            name: "A2", type: .equalLoudness, bands: [Float](repeating: 2, count: 31)
+        )
+        let profileB = CalibrationProfile(
+            name: "B", type: .equalLoudness, bands: [Float](repeating: -1, count: 31)
+        )
+
+        // Entering Clean Sound with no active profile and EQ off must restore EQ off without activating a profile.
+        var state = CalibrationComparisonState(isComparingA: true)
+        state.enterClean(activeProfile: nil, isEQEnabled: false)
+        XCTAssertTrue(state.isComparingClean)
+        XCTAssertEqual(state.closeFromClean(), false)
+        XCTAssertFalse(state.isComparingClean)
+
+        // Entering Clean Sound with no active profile and EQ on restores EQ on on close.
+        state.enterClean(activeProfile: nil, isEQEnabled: true)
+        XCTAssertEqual(state.closeFromClean(), true)
+
+        // Empty B slot cannot exit Clean Sound or claim B active while playing A.
+        state.enterClean(activeProfile: profileA1, isEQEnabled: true)
+        XCTAssertNil(state.selectSlot(isA: false, profileA: profileA1, profileB: nil))
+        XCTAssertTrue(state.isComparingClean)
+        XCTAssertTrue(state.isComparingA)
+
+        // Changing picker A while in Clean Sound still restores the original active A1 on Back to Profile.
+        let back = state.backFromClean(profileA: profileA2, profileB: profileB)
+        XCTAssertEqual(back?.eqEnabled, true)
+        XCTAssertEqual(back?.profileToActivate, profileA1)
+        XCTAssertFalse(state.isComparingClean)
+
+        // When activeProfile was nil and only B is populated, Back restores B and highlights B.
+        var onlyB = CalibrationComparisonState(isComparingA: true)
+        onlyB.enterClean(activeProfile: nil, isEQEnabled: true)
+        let restoredB = onlyB.backFromClean(profileA: nil, profileB: profileB)
+        XCTAssertEqual(restoredB?.eqEnabled, true)
+        XCTAssertEqual(restoredB?.profileToActivate, profileB)
+        XCTAssertFalse(onlyB.isComparingA)
+    }
+
+    func testTransferredNativeVolumeFromHeldVirtualOutputPreservesMuteAndLevel() throws {
+        let mutedNonZero = BlackHoleGainStaging.transferredNativeVolume(
+            OutputVolumeState(scalar: 0.4, isMuted: true),
+            readDecibels: { -14.5 }
+        )
+        XCTAssertEqual(mutedNonZero?.isMuted, true)
+        XCTAssertEqual(try XCTUnwrap(mutedNonZero?.decibels), -14.5, accuracy: 0.01)
+
+        let mutedZero = BlackHoleGainStaging.transferredNativeVolume(
+            OutputVolumeState(scalar: 0, isMuted: true),
+            readDecibels: { nil }
+        )
+        XCTAssertEqual(mutedZero?.level, 0)
+        XCTAssertEqual(mutedZero?.isMuted, true)
+        XCTAssertNil(BlackHoleGainStaging.transferredNativeVolume(nil, readDecibels: { -10 }))
+
+        let mutedWithoutDecibels = BlackHoleGainStaging.transferredNativeVolume(
+            OutputVolumeState(scalar: 0.4, isMuted: true),
+            readDecibels: { nil }
+        )
+        XCTAssertEqual(mutedWithoutDecibels?.isMuted, true)
+        XCTAssertEqual(try XCTUnwrap(mutedWithoutDecibels?.level), 0.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(mutedWithoutDecibels?.gain), 0, accuracy: 0.0001)
+
+        XCTAssertNil(BlackHoleGainStaging.transferredNativeVolume(
+            OutputVolumeState(scalar: 0.4, isMuted: false),
+            readDecibels: { nil }
+        ))
+
+        let mergedMute = BlackHoleGainStaging.mergedHeldVirtualVolume(
+            live: OutputVolumeState(scalar: 0.35, isMuted: nil),
+            held: OutputVolumeState(scalar: 0.5, isMuted: true)
+        )
+        XCTAssertEqual(mergedMute, OutputVolumeState(scalar: 0.35, isMuted: true))
+
+        // Repeated buffer change / re-deferred retry: held mute survives even when the next live read has nil mute.
+        let firstTransfer = BlackHoleGainStaging.transferredNativeVolume(mergedMute, readDecibels: { -14.5 })
+        XCTAssertEqual(firstTransfer?.isMuted, true)
+        let handoffFallback = firstTransfer.flatMap { OutputVolumeState(scalar: Float($0.level), isMuted: $0.isMuted) }
+        let retainedHeld = BlackHoleGainStaging.mergedHeldVirtualVolume(
+            live: OutputVolumeState(scalar: 0.35, isMuted: nil),
+            held: handoffFallback
+        )
+        let secondTransfer = BlackHoleGainStaging.transferredNativeVolume(retainedHeld, readDecibels: { -14.5 })
+        XCTAssertEqual(secondTransfer?.isMuted, true)
+    }
+
+    func testDefaultOutputVerificationPolicyDetectsStuckVirtualOutput() {
+        XCTAssertTrue(DefaultOutputVerificationPolicy.shouldRecoverStuckVirtualOutput(
+            activeBackend: .native,
+            activeOutputUID: "usb-dac",
+            targetUID: "usb-dac",
+            observedSystemOutputID: 77,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldRecoverStuckVirtualOutput(
+            activeBackend: .native,
+            activeOutputUID: "usb-dac",
+            targetUID: "usb-dac",
+            observedSystemOutputID: 88,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldRecoverStuckVirtualOutput(
+            activeBackend: .blackHole,
+            activeOutputUID: "usb-dac",
+            targetUID: "usb-dac",
+            observedSystemOutputID: 77,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldRecoverStuckVirtualOutput(
+            activeBackend: .native,
+            activeOutputUID: "other-dac",
+            targetUID: "usb-dac",
+            observedSystemOutputID: 77,
+            virtualOutputID: 77
+        ))
+
+        XCTAssertTrue(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: 88,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: 77,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .native,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: 88,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "other-virtual",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: 88,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: 88,
+            virtualOutputID: nil
+        ))
+        XCTAssertTrue(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: nil,
+            virtualOutputID: 77
+        ))
+        XCTAssertFalse(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .native,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: nil,
+            virtualOutputID: 77
+        ))
+        XCTAssertTrue(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: 88,
+            virtualOutputID: nil,
+            targetDeviceID: 77
+        ))
+        XCTAssertTrue(DefaultOutputVerificationPolicy.shouldAbortUnroutedBlackHole(
+            activeBackend: .blackHole,
+            activeInputUID: "blackhole-2ch",
+            targetUID: "blackhole-2ch",
+            observedSystemOutputID: nil,
+            virtualOutputID: nil,
+            targetDeviceID: 77
+        ))
+
+        let priorNative = NativeVolumeState(level: 0.25118864, isMuted: true)
+        let priorHandoff = BackendVolumeHandoff(outputUID: "usb-dac", volume: priorNative, isLevelFromDecibels: true)
+        let preservedOnDbfailWithMute = BackendVolumeHandoff.resolveRetryHandoff(
+            outputUID: "usb-dac",
+            liveVirtual: OutputVolumeState(scalar: 0.4, isMuted: nil),
+            heldVirtual: OutputVolumeState(scalar: 0.4, isMuted: true),
+            prior: priorHandoff,
+            readDecibelVolume: { nil }
+        )
+        XCTAssertEqual(preservedOnDbfailWithMute?.volume?.level ?? 0, 0.25118864, accuracy: 0.0001)
+        XCTAssertEqual(preservedOnDbfailWithMute?.volume?.isMuted, true)
+        XCTAssertEqual(preservedOnDbfailWithMute?.isLevelFromDecibels, true)
+
+        let updatedDbWithNilLiveMute = BackendVolumeHandoff.resolveRetryHandoff(
+            outputUID: "usb-dac",
+            liveVirtual: OutputVolumeState(scalar: 0.4, isMuted: nil),
+            heldVirtual: OutputVolumeState(scalar: 0.4, isMuted: true),
+            prior: priorHandoff,
+            readDecibelVolume: { NativeVolumeState(decibels: -20, isMuted: false) }
+        )
+        XCTAssertEqual(updatedDbWithNilLiveMute?.volume?.decibels ?? 0, -20, accuracy: 0.01)
+        XCTAssertEqual(updatedDbWithNilLiveMute?.volume?.isMuted, true)
+
+        let explicitUnmuteWithDb = BackendVolumeHandoff.resolveRetryHandoff(
+            outputUID: "usb-dac",
+            liveVirtual: OutputVolumeState(scalar: 0.4, isMuted: false),
+            heldVirtual: OutputVolumeState(scalar: 0.4, isMuted: true),
+            prior: priorHandoff,
+            readDecibelVolume: { NativeVolumeState(decibels: -20, isMuted: false) }
+        )
+        XCTAssertEqual(explicitUnmuteWithDb?.volume?.isMuted, false)
+        XCTAssertEqual(explicitUnmuteWithDb?.volume?.decibels ?? 0, -20, accuracy: 0.01)
+
+        let unmutedScalarWithoutDb = BackendVolumeHandoff.resolveRetryHandoff(
+            outputUID: "usb-dac",
+            liveVirtual: OutputVolumeState(scalar: 0.31, isMuted: false),
+            heldVirtual: OutputVolumeState(scalar: 0.31, isMuted: false),
+            prior: nil,
+            readDecibelVolume: { nil }
+        )
+        XCTAssertNil(unmutedScalarWithoutDb)
+
+        let dbHandoff = BlackHoleGainStaging.transferredNativeHandoff(
+            outputUID: "usb-dac",
+            live: OutputVolumeState(scalar: 0.4, isMuted: true),
+            readDecibels: { -20 }
+        )
+        XCTAssertEqual(dbHandoff?.isLevelFromDecibels, true)
+        XCTAssertEqual(dbHandoff?.volume?.decibels ?? 0, -20, accuracy: 0.01)
+
+        let rawMutedHandoff = BlackHoleGainStaging.transferredNativeHandoff(
+            outputUID: "usb-dac",
+            live: OutputVolumeState(scalar: 0.4, isMuted: true),
+            readDecibels: { nil }
+        )
+        XCTAssertEqual(rawMutedHandoff?.isLevelFromDecibels, false)
+        XCTAssertEqual(rawMutedHandoff?.volume?.isMuted, true)
+
+        let fallbackNotPromoted = BackendVolumeHandoff.resolveRetryHandoff(
+            outputUID: "usb-dac",
+            liveVirtual: OutputVolumeState(scalar: 0.6, isMuted: false),
+            heldVirtual: OutputVolumeState(scalar: 0.4, isMuted: true),
+            prior: rawMutedHandoff,
+            readDecibelVolume: { nil }
+        )
+        XCTAssertNil(fallbackNotPromoted)
+
+        // Partial HAL read: scalar failed (nil), live mute succeeded (false) overrides held mute (true).
+        let partialUnmute = BlackHoleGainStaging.mergedPartialVolume(
+            scalar: nil,
+            isMuted: false,
+            held: OutputVolumeState(scalar: 0.25, isMuted: true)
+        )
+        XCTAssertEqual(partialUnmute, OutputVolumeState(scalar: 0.25, isMuted: false))
+
+        // setPhysicalOutputToUnity fails closed when hardware has a volume control whose read failed.
+        XCTAssertFalse(BlackHoleGainStaging.setPhysicalOutputToUnity(
+            42,
+            read: { _ in nil },
+            hasVolumeControl: { _ in true },
+            write: { _, _ in true }
+        ))
+        XCTAssertTrue(BlackHoleGainStaging.setPhysicalOutputToUnity(
+            42,
+            read: { _ in nil },
+            hasVolumeControl: { _ in false },
+            write: { _, _ in XCTFail("Fixed-volume output should not attempt scalar write"); return false }
+        ))
+
+        // prepareVirtualOutput fails closed instead of staging unity when physical volume control is unreadable.
+        var wroteVirtual = false
+        XCTAssertFalse(BlackHoleGainStaging.prepareVirtualOutput(
+            physicalDevice: 42,
+            virtualDevice: 77,
+            read: { _ in nil },
+            hasVolumeControl: { $0 == 42 },
+            write: { _, _ in wroteVirtual = true; return true }
+        ))
+        XCTAssertFalse(wroteVirtual)
+        XCTAssertTrue(BlackHoleGainStaging.prepareVirtualOutput(
+            physicalDevice: 42,
+            virtualDevice: 77,
+            read: { $0 == 77 ? OutputVolumeState(scalar: 1, isMuted: false) : nil },
+            hasVolumeControl: { _ in false },
+            write: { state, deviceID in
+                deviceID == 77 && BlackHoleGainStaging.isUnity(state)
+            }
+        ))
+
+        // readBlackHoleNativeHandoff / transferredNativeHandoff preserves independent mute when scalar fails.
+        let scalarFailedMutedWithDb = BlackHoleGainStaging.transferredNativeHandoff(
+            outputUID: "usb-dac",
+            live: nil,
+            liveMuted: true,
+            readDecibels: { -20 }
+        )
+        XCTAssertEqual(scalarFailedMutedWithDb?.isLevelFromDecibels, true)
+        XCTAssertEqual(scalarFailedMutedWithDb?.volume?.decibels ?? 0, -20, accuracy: 0.01)
+        XCTAssertEqual(scalarFailedMutedWithDb?.volume?.isMuted, true)
+
+        let scalarFailedMutedNoDb = BlackHoleGainStaging.transferredNativeHandoff(
+            outputUID: "usb-dac",
+            live: nil,
+            liveMuted: true,
+            readDecibels: { nil }
+        )
+        XCTAssertEqual(scalarFailedMutedNoDb?.isLevelFromDecibels, false)
+        XCTAssertEqual(scalarFailedMutedNoDb?.volume?.isMuted, true)
+
+        let saved = OutputVolumeState(scalar: 0.35, isMuted: false)
+        var written: OutputVolumeState?
+        XCTAssertTrue(OutputVolumeFallbackRestore.restore(
+            deviceID: 42,
+            virtualID: 77,
+            fallback: saved,
+            transfer: { _, _ in true },
+            read: { _ in nil },
+            write: { state, _, _ in
+                written = state
+                return true
+            }
+        ))
+        XCTAssertNil(written)
+
+        XCTAssertTrue(OutputVolumeFallbackRestore.restore(
+            deviceID: 42,
+            virtualID: 77,
+            fallback: saved,
+            transfer: { _, _ in false },
+            read: { _ in OutputVolumeState(scalar: 1, isMuted: false) },
+            write: { state, _, _ in
+                written = state
+                return true
+            }
+        ))
+        XCTAssertEqual(written, saved)
+
+        XCTAssertFalse(OutputVolumeFallbackRestore.restore(
+            deviceID: 42,
+            virtualID: 77,
+            fallback: saved,
+            transfer: { _, _ in false },
+            read: { _ in OutputVolumeState(scalar: 1, isMuted: false) },
+            write: { _, _, _ in false }
+        ))
+    }
+
     func testComparisonVolumeChangesCurrentBufferWithoutChangingReference() async throws {
         for noise in [false, true] {
             let audio = AVAudioEngine()
@@ -4786,11 +5192,12 @@ final class CalibrationProfileTests: XCTestCase {
             calibration.updateComparisonTestLevel(-10)
             XCTAssertEqual(player.volume, referenceVolume)
             calibration.playComparisonSignal(frequency: 500, level: -20, isReference: false)
+            let measureFrames = noise ? 24000 : 4800
             _ = try renderedEnergy(audio, frames: 4800)
-            let initial = try renderedEnergy(audio, frames: 4800)
+            let initial = try renderedEnergy(audio, frames: measureFrames)
             XCTAssertGreaterThan(initial, 0)
             calibration.updateComparisonTestLevel(-13.9794)
-            let louder = try renderedEnergy(audio, frames: 4800)
+            let louder = try renderedEnergy(audio, frames: measureFrames)
             XCTAssertEqual(sqrt(louder / initial), 2, accuracy: noise ? 0.35 : 0.05)
             for invalid: Float in [.nan, .infinity, -.infinity] {
                 calibration.updateComparisonTestLevel(invalid)

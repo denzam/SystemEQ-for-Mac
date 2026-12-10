@@ -9,19 +9,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 - System, Light, Dark and Vice Neon themes, with refreshed glass cards and centered feature windows.
 - Room tuning, hearing compensation, saved profiles and A/B comparison are now together in the Calibration window.
+- Native Process Tap buffer size selector in Routing (`Automatic`, `8`, `16`, `32`, `64`, `128`, `256`, `512`, `1024` frames) with immediate restart when active and preserved output volume/mute.
+- Measurement rig labels and per-rig selection in AutoEQ search when a headphone model has multiple measurements from the same source, with backward-compatible favorite migration and response verification.
 
 ### Changed
+- Update the main window subtitle to describe SystemEQ as a semi-professional audio equalizer (EN/IT/UK).
 - Make the AutoEQ fixed-band preview easier to read.
 - Polish the Visualizer idle and running states.
+- Coalesce noisy diagnostic events and record AutoEQ/preset actions in the local diagnostic log.
 
 ### Fixed
-- Preserve output volume during fallback and recovery instead of resetting it.
-- Restore the active calibration profile without overwriting manual EQ changes.
+- Preserve output volume, mute state and user preamp during backend switches, Native buffer changes, fallback and recovery.
+- Restore the active calibration profile without overwriting manual EQ changes, and keep Clean Sound A/B comparison from swapping Profile A to Profile B on return.
 - Preserve Direct AutoEQ previews and honor an explicit fixed-band selection.
 - Allow AutoEQ preamps below −20 dB when deeper attenuation is required, without silently dropping Direct filters or applying calibration twice.
 - Keep 10/31 band previews from applying or persisting stale interpolated gains while Apply is pending.
 - Reopen the main window from the Dock and recreate it after it was closed.
-- Keep experimental Personalized, phone-mic calibration, standalone Room Tuning and Resonance Finder features off by default; gate their windows and the phone-mic server, and protect its local CA key.
+- Keep experimental Personalized, phone-mic calibration, QR calibration session, standalone Room Tuning and Resonance Finder features off by default; gate their windows and the phone-mic server, and protect its local CA key.
 
 ## [1.5.0] — 2026-11-27
 
