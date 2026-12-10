@@ -173,6 +173,9 @@ final class AutoEQLegacyRepository: ObservableObject {
         else { throw IndexRefreshError.http }
         try Task.checkCancellation()
         let entries = try Self.fallbackIndexEntries(from: data)
+        // Parsing a large index takes time; do not replace the working cache if
+        // the caller cancelled while it was running.
+        try Task.checkCancellation()
         try saveOfflineIndex(entries, now: now ?? Date().timeIntervalSince1970)
         return entries
     }
