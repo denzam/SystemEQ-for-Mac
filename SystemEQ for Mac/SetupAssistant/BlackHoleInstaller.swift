@@ -35,20 +35,13 @@ enum BlackHoleInstaller {
         NSWorkspace.shared.open(url)
     }
 
-    /// Opens Terminal.app and prefills the Homebrew install command.
-    /// User still needs to press Return — we never execute privileged commands silently.
-    static func openHomebrewInTerminal() {
-        let command = AppConstants.BlackHole.homebrewCommand
-        let script = """
-        tell application "Terminal"
-            activate
-            do script "\(command)"
-        end tell
-        """
-        if let appleScript = NSAppleScript(source: script) {
-            var error: NSDictionary?
-            appleScript.executeAndReturnError(&error)
-        }
+    /// Copies the Homebrew install command to the pasteboard.
+    /// The app never runs the command; the user pastes it into Terminal themselves.
+    @discardableResult
+    static func copyHomebrewCommand() -> Bool {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        return pasteboard.setString(AppConstants.BlackHole.homebrewCommand, forType: .string)
     }
 
     /// Opens Homebrew cask page in browser (fallback for users without Terminal access).

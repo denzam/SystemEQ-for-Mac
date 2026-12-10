@@ -44,7 +44,6 @@ MAGIC = {bytes.fromhex(value) for value in (
 )}
 ENTITLEMENTS = {
     "com.apple.security.device.audio-input": True,
-    "com.apple.security.automation.apple-events": True,
 }
 RUN = None
 

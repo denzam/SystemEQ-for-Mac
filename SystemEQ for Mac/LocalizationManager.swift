@@ -345,6 +345,11 @@ public enum LocalizedString: String, CaseIterable {
     case blackHoleLicense
     case safeTrusted
     case installationSteps
+    case blackHolePkgOfficialSite
+    case blackHoleRunInstaller
+    case homebrewDetected
+    case copyHomebrewCommand
+    case homebrewCommandCopied
     case setBlackHoleAsSystemOutput
     case currentSystemOutput
     case configurationSteps

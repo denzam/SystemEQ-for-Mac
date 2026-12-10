@@ -285,6 +285,7 @@ struct CheckBlackHoleStepView: View {
 struct InstallBlackHoleStepView: View {
     @StateObject private var coordinator = SetupAssistantCoordinator.shared
     @ObservedObject private var localization = LocalizationManager.shared
+    @State private var homebrewCommandCopied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -346,8 +347,8 @@ struct InstallBlackHoleStepView: View {
                     .font(.headline)
 
                 StepRow(number: 1, text: localization.localized(.download) + " BlackHole below")
-                StepRow(number: 2, text: "Download BlackHole2ch.pkg from GitHub")
-                StepRow(number: 3, text: "Run the installer (requires admin password)")
+                StepRow(number: 2, text: localization.localized(.blackHolePkgOfficialSite))
+                StepRow(number: 3, text: localization.localized(.blackHoleRunInstaller))
                 StepRow(number: 4, text: "Return here and click '" + localization.localized(.next) + "'")
             }
 
@@ -355,12 +356,12 @@ struct InstallBlackHoleStepView: View {
 
             if BlackHoleInstaller.isHomebrewAvailable() {
                 VStack(spacing: 10) {
-                    Text("Homebrew detected — recommended install method")
+                    Text(localization.localized(.homebrewDetected))
                         .font(AppTypography.label)
                         .foregroundColor(.secondary)
                     HStack(spacing: 12) {
-                        Button(action: installViaHomebrew) {
-                            Label("Install via Homebrew", systemImage: "terminal.fill")
+                        Button(action: copyHomebrewCommand) {
+                            Label(localization.localized(.copyHomebrewCommand), systemImage: "doc.on.doc")
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
@@ -369,6 +370,11 @@ struct InstallBlackHoleStepView: View {
                             Label("Download .pkg instead", systemImage: "arrow.down.circle")
                         }
                         .controlSize(.large)
+                    }
+                    if homebrewCommandCopied {
+                        Text(localization.localized(.homebrewCommandCopied))
+                            .font(AppTypography.label)
+                            .foregroundColor(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -397,8 +403,8 @@ struct InstallBlackHoleStepView: View {
         BlackHoleInstaller.openDirectDownload()
     }
 
-    private func installViaHomebrew() {
-        BlackHoleInstaller.openHomebrewInTerminal()
+    private func copyHomebrewCommand() {
+        homebrewCommandCopied = BlackHoleInstaller.copyHomebrewCommand()
     }
 
     private func openBlackHoleGitHub() {

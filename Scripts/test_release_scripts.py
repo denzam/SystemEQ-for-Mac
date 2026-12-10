@@ -508,7 +508,7 @@ elif name == "codesign":
         if mode != "no-timestamp": sys.stderr.write("Timestamp=fixture timestamp\\n")
         entitlements = {}
         if args[-1].endswith("SystemEQ for Mac.app"):
-            entitlements = {"com.apple.security.device.audio-input": True, "com.apple.security.automation.apple-events": True}
+            entitlements = {"com.apple.security.device.audio-input": True}
         if mode == "debug-entitlement": entitlements["com.apple.security.get-task-allow"] = True
         if entitlements: sys.stdout.buffer.write(plistlib.dumps(entitlements) if "--xml" in args else b"[Dict] fixture entitlements")
 elif name == "lipo":
