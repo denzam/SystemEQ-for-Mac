@@ -9,6 +9,14 @@ final class AutoEQLegacyRepository: ObservableObject {
         case http
     }
 
+    /// Download limits chosen from the upstream AutoEQ sources with headroom:
+    /// INDEX.md is ~0.9 MB with ~8.9k links, and per-device text presets are well below 1 MB.
+    enum Limits {
+        static let textBytes = 4 * 1024 * 1024
+        static let indexBytes = 8 * 1024 * 1024
+        static let indexEntries = 20000
+    }
+
     struct ImportCacheEntry {
         let input: AutoEQImportedPreset
         let text: String
@@ -121,7 +129,7 @@ final class AutoEQLegacyRepository: ObservableObject {
               let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: AppConstants.URLs.autoEQRawBase + encoded)
         else { throw AutoEQImportError.invalidSource }
-        let (data, response) = try await download(from: url)
+        let (data, response) = try await download(from: url, maxBytes: Limits.textBytes)
         try Task.checkCancellation()
         try checkValidity()
         guard let http = response as? HTTPURLResponse else { throw AutoEQImportError.invalidSource }
@@ -133,7 +141,7 @@ final class AutoEQLegacyRepository: ObservableObject {
         guard let encodedFallback = resolvedPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: AppConstants.URLs.autoEQRawBase + encodedFallback)
         else { throw AutoEQImportError.invalidSource }
-        let (fallback, fallbackResponse) = try await download(from: url)
+        let (fallback, fallbackResponse) = try await download(from: url, maxBytes: Limits.textBytes)
         try Task.checkCancellation()
         try checkValidity()
         guard (fallbackResponse as? HTTPURLResponse)?.statusCode == 200,
@@ -160,7 +168,7 @@ final class AutoEQLegacyRepository: ObservableObject {
 
     func refreshOfflineIndex(now: TimeInterval? = nil) async throws -> [OfflineIndexEntry] {
         guard let url = URL(string: AppConstants.URLs.autoEQIndex) else { throw IndexRefreshError.invalidURL }
-        let (data, response) = try await download(from: url)
+        let (data, response) = try await download(from: url, maxBytes: Limits.indexBytes)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode)
         else { throw IndexRefreshError.http }
         try Task.checkCancellation()
@@ -169,14 +177,24 @@ final class AutoEQLegacyRepository: ObservableObject {
         return entries
     }
 
-    private func download(from url: URL) async throws -> (Data, URLResponse) {
-        if let dataLoader { return try await dataLoader(url) }
-        return try await session.data(from: url)
+    private func download(from url: URL, maxBytes: Int) async throws -> (Data, URLResponse) {
+        if let dataLoader {
+            let (data, response) = try await dataLoader(url)
+            guard data.count <= maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
+            return (data, response)
+        }
+
+        // Count the bytes that actually arrive instead of trusting Content-Length.
+        // A session-level delegate cancels the task as soon as the cap is crossed,
+        // including for chunked responses that do not declare a length.
+        let downloader = BoundedDownloader(configuration: session.configuration, maxBytes: maxBytes)
+        return try await downloader.download(url)
     }
 
     // MARK: - Offline Index
 
-    static func fallbackIndexEntries(from data: Data) throws -> [OfflineIndexEntry] {
+    static func fallbackIndexEntries(from data: Data, maxEntries: Int = Limits.indexEntries) throws
+        -> [OfflineIndexEntry] {
         guard let text = String(data: data, encoding: .utf8) else {
             throw URLError(.cannotDecodeContentData)
         }
@@ -244,6 +262,7 @@ final class AutoEQLegacyRepository: ObservableObject {
                 map[key] = entry
             }
         }
+        guard map.count <= maxEntries else { throw URLError(.dataLengthExceedsMaximum) }
         let entries = Array(map.values).filter { $0.pathReadme != nil || $0.pathParametric != nil }
         guard !entries.isEmpty else { throw URLError(.cannotParseResponse) }
         return entries
@@ -344,5 +363,118 @@ final class AutoEQLegacyRepository: ObservableObject {
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60
         return URLSession(configuration: configuration)
+    }
+}
+
+/// Session-delegate downloader that cancels once the received byte count crosses
+/// `maxBytes`. `Content-Length` is only a hint; actual bytes are counted, so
+/// chunked responses without a declared length are bounded too.
+final class BoundedDownloader: NSObject, URLSessionDataDelegate {
+    private let configuration: URLSessionConfiguration
+    private let maxBytes: Int
+    private let cancellation = CancellationBox()
+    private var data = Data()
+    private var response: URLResponse?
+    private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var exceededLimit = false
+
+    init(configuration: URLSessionConfiguration, maxBytes: Int) {
+        self.configuration = configuration.copy() as? URLSessionConfiguration ?? configuration
+        self.maxBytes = maxBytes
+    }
+
+    func download(_ url: URL) async throws -> (Data, URLResponse) {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                self.continuation = continuation
+                let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+                self.session = session
+                let task = session.dataTask(with: url)
+                self.task = task
+                cancellation.setTask(task)
+                task.resume()
+            }
+        } onCancel: {
+            cancellation.cancel()
+        }
+    }
+
+    func urlSession(
+        _: URLSession,
+        dataTask _: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        self.response = response
+        if response.expectedContentLength > Int64(maxBytes) {
+            exceededLimit = true
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !exceededLimit else { return }
+        if data.count > maxBytes - self.data.count {
+            exceededLimit = true
+            dataTask.cancel()
+            return
+        }
+        self.data.append(data)
+    }
+
+    func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: Error?) {
+        defer {
+            cancellation.clear()
+            continuation = nil
+            session?.invalidateAndCancel()
+            session = nil
+            task = nil
+        }
+        guard let continuation else { return }
+        if exceededLimit {
+            continuation.resume(throwing: URLError(.dataLengthExceedsMaximum))
+        } else if let error {
+            continuation.resume(throwing: error)
+        } else if let response {
+            continuation.resume(returning: (data, response))
+        } else {
+            continuation.resume(throwing: URLError(.badServerResponse))
+        }
+    }
+}
+
+/// Bridges Swift task cancellation to a `URLSessionDataTask` without racing the
+/// task creation: a cancel that arrives before the task exists is remembered and
+/// applied when the task is registered.
+private final class CancellationBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionDataTask?
+    private var cancelled = false
+
+    func setTask(_ task: URLSessionDataTask) {
+        lock.lock()
+        defer { lock.unlock() }
+        if cancelled {
+            task.cancel()
+        } else {
+            self.task = task
+        }
+    }
+
+    func cancel() {
+        lock.lock()
+        defer { lock.unlock() }
+        cancelled = true
+        task?.cancel()
+    }
+
+    func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        task = nil
     }
 }

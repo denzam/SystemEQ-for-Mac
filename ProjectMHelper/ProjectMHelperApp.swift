@@ -608,37 +608,40 @@ class VisualizerController: NSObject {
 
         print("[ProjectMHelper] No presets found at \(basePath) — downloading…")
 
-        URLSession.shared.downloadTask(with: archive.url) { [weak self] tmpURL, response, error in
+        let download = CappedDownload(maxBytes: ProjectMPresetArchive.maxArchiveBytes)
+        download.start(url: archive.url) { [weak self] result in
             guard let self else { return }
-            guard let tmpURL, error == nil else {
-                print("[ProjectMHelper] Preset download failed: \(error?.localizedDescription ?? "unknown")")
-                DispatchQueue.main.async { completion() }
-                return
-            }
-
-            do {
-                try archive.validate(file: tmpURL, statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)
-            } catch {
+            switch result {
+            case let .failure(error):
                 self.dlog(error.localizedDescription, category: "presets")
                 DispatchQueue.main.async { completion() }
-                return
-            }
 
-            let zipURL = URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("systemeq-presets-\(UUID().uuidString).zip")
-            do {
-                try FileManager.default.moveItem(at: tmpURL, to: zipURL)
-            } catch {
-                print("[ProjectMHelper] Failed to stage preset archive: \(error)")
+            case .success(let (data, response)):
+                do {
+                    try archive.validate(data: data, statusCode: response.statusCode)
+                } catch {
+                    self.dlog(error.localizedDescription, category: "presets")
+                    DispatchQueue.main.async { completion() }
+                    return
+                }
+
+                // Write only the verified payload; a rejected archive never reaches disk.
+                let zipURL = URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent("systemeq-presets-\(UUID().uuidString).zip")
+                do {
+                    try data.write(to: zipURL, options: .atomic)
+                } catch {
+                    self.dlog(error.localizedDescription, category: "presets")
+                    DispatchQueue.main.async { completion() }
+                    return
+                }
+
+                self.extractPresetArchive(zipURL: zipURL, into: basePath)
+                try? FileManager.default.removeItem(at: zipURL)
+
                 DispatchQueue.main.async { completion() }
-                return
             }
-
-            self.extractPresetArchive(zipURL: zipURL, into: basePath)
-            try? FileManager.default.removeItem(at: zipURL)
-
-            DispatchQueue.main.async { completion() }
-        }.resume()
+        }
     }
 
     private func dlog(_ message: String, category: String) {

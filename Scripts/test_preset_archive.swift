@@ -30,6 +30,8 @@ struct PresetArchiveTests {
         try require(archive.url.absoluteString.hasSuffix(String(repeating: "1", count: 40)), "Unpinned URL")
         try Data("abc".utf8).write(to: file)
         try archive.validate(file: file, statusCode: 200)
+        try archive.validate(data: Data("abc".utf8), statusCode: 200)
+        try reject { try archive.validate(data: Data("corrupt".utf8), statusCode: 200) }
         for code in [0, 204, 206, 404, 500] {
             try reject { try archive.validate(file: file, statusCode: code) }
         }
@@ -51,6 +53,70 @@ struct PresetArchiveTests {
         try largeArchive.validate(file: file, statusCode: 200)
         try reject { try archive.validate(file: directory.appendingPathComponent("missing.zip"), statusCode: 200) }
         try require(try Data(contentsOf: sentinel) == Data("user data".utf8), "User presets were modified")
+        try testBoundedDownload()
         print("Preset archive validation: tests passed")
+    }
+
+    static func testBoundedDownload() throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+
+        StubURLProtocol.chunks = [Data(repeating: 0x41, count: 4), Data(repeating: 0x42, count: 4)]
+        let accepted = try runDownload(maxBytes: 10, configuration: configuration)
+        try require(accepted.0.count == 8, "Bounded download truncated a valid payload")
+        try require(accepted.1.expectedContentLength == -1, "Stub must not declare Content-Length")
+
+        StubURLProtocol.chunks = [Data(repeating: 0x41, count: 6), Data(repeating: 0x41, count: 6)]
+        do {
+            _ = try runDownload(maxBytes: 10, configuration: configuration)
+            throw Failure(errorDescription: "Oversized download was accepted")
+        } catch let failure as CappedDownload.Failure {
+            guard case .tooLarge = failure else { throw failure }
+        }
+    }
+
+    static func runDownload(
+        maxBytes: Int,
+        configuration: URLSessionConfiguration
+    ) throws -> (Data, HTTPURLResponse) {
+        let download = CappedDownload(maxBytes: maxBytes, configuration: configuration)
+        let semaphore = DispatchSemaphore(value: 0)
+        var result: Result<(Data, HTTPURLResponse), Error>!
+        download.start(url: URL(string: "https://example.com/presets.zip")!) { value in
+            result = value
+            semaphore.signal()
+        }
+        guard semaphore.wait(timeout: .now() + 5) == .success else {
+            throw Failure(errorDescription: "Bounded download timed out")
+        }
+        return try result.get()
+    }
+}
+
+private final class StubURLProtocol: URLProtocol {
+    static var chunks: [Data] = []
+    private var stopped = false
+
+    override class func canInit(with _: URLRequest) -> Bool { true }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: nil
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in Self.chunks {
+            guard !stopped else { return }
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        if !stopped { client?.urlProtocolDidFinishLoading(self) }
+    }
+
+    override func stopLoading() {
+        stopped = true
     }
 }
