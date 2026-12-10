@@ -81,7 +81,9 @@ output.write_bytes(b'PNG fixture')
         self.assertEqual(result.returncode, 0, result.stderr)
         png = (self.repo / "build/dmg-background.png").read_bytes()
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
-        self.assertEqual((int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")), (600, 400))
+        # AppKit renders the 600x400 point canvas at 2x on Retina hosts.
+        size = (int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big"))
+        self.assertIn(size, {(600, 400), (1200, 800)})
 
 
 class HomebrewDistributionWorkflowTests(unittest.TestCase):
