@@ -284,7 +284,7 @@ struct SystemEQ_for_MacApp: App {
     init() {
         #if DEBUG
             if !TestHostRuntime.isActive {
-                EQDatabaseTest.runTests()
+                EQDatabaseDiagnostics.run()
             }
         #endif
         if !TestHostRuntime.isActive {
