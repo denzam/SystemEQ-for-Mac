@@ -4,7 +4,7 @@ All notable changes to SystemEQ for Mac are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.1] — 2026-12-10
 
 ### Added
 - System, Light, Dark and Vice Neon themes, with refreshed glass cards and centered feature windows.
@@ -26,6 +26,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Keep 10/31 band previews from applying or persisting stale interpolated gains while Apply is pending.
 - Reopen the main window from the Dock and recreate it after it was closed.
 - Keep experimental Personalized, phone-mic calibration, QR calibration session, standalone Room Tuning and Resonance Finder features off by default; gate their windows and the phone-mic server, and protect its local CA key.
+- Bound AutoEQ index and text downloads, keep the last working index on failure, verify the ProjectM preset archive SHA-256 before extraction, and stop downloads when the task is cancelled.
+- Copy the Homebrew install command instead of running it in Terminal, and remove the Apple Events entitlement and usage description.
 
 ## [1.5.0] — 2026-11-27
 
