@@ -121,6 +121,10 @@ class EQDatabaseBuilderTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT target_curve FROM presets").fetchone(), ("",))
             self.assertEqual(db.execute("SELECT measurement_rig FROM presets").fetchone(), ("over-ear",))
 
+    def test_empty_measurement_rig_is_rejected_without_replacing_database(self):
+        self.index.write_text(json.dumps([{**self.entry, "type": "   "}]))
+        self.assert_builder_rejected()
+
     def test_multiple_rigs_for_same_model_and_source_keep_distinct_rig_metadata(self):
         second_dir = self.autoeq / "results/source/711 in-ear/Acme Model"
         second_dir.mkdir(parents=True)

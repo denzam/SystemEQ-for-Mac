@@ -595,6 +595,12 @@ class EQDatabaseBuilder {
               try scalar("SELECT count(*) FROM metadata") == "4",
               try scalar("SELECT value FROM metadata WHERE key='schema_version'") == "1",
               try scalar("""
+                SELECT count(*) FROM presets
+                WHERE measurement_rig IS NULL
+                   OR instr(measurement_rig, char(0)) > 0
+                   OR length(trim(measurement_rig, char(9,10,11,12,13,32))) = 0
+                """) == "0",
+              try scalar("""
                 SELECT count(*) FROM presets p
                 WHERE (SELECT count(*) FROM fixed_band_10 WHERE preset_id=p.id) NOT IN (0,10)
                    OR (SELECT count(*) FROM graphic_eq_31 WHERE preset_id=p.id) NOT IN (0,31)
