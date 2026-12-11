@@ -422,6 +422,12 @@ struct SettingsView: View {
                 }
                 .toggleStyle(SwitchToggleStyle(tint: .blue))
                 .help(localization.localized(.autoSwitchPresetPerDeviceHelp))
+
+                Divider()
+
+                SetupAssistantButton()
+                    .environmentObject(localization)
+                    .padding()
             }
             .background(Color(NSColor.textBackgroundColor).opacity(0.05))
             .cornerRadius(8)
