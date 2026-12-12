@@ -190,10 +190,10 @@ jobs:
             --background "build/dmg-background.png" \
             --window-pos 200 120 \
             --window-size 600 400 \
-            --icon-size 96 \
-            --icon "SystemEQ for Mac.app" 150 190 \
-            --icon "Installation.txt" 300 295 \
-            --app-drop-link 450 190 \
+            --icon-size 88 \
+            --icon "SystemEQ for Mac.app" 150 166 \
+            --icon "Installation.txt" 300 280 \
+            --app-drop-link 450 166 \
             --hide-extension "SystemEQ for Mac.app" \
             --no-internet-enable \
             "build/SystemEQ-v${{ steps.version.outputs.version }}.dmg" \

@@ -1,71 +1,146 @@
 #!/usr/bin/env swift
 import AppKit
 
-let size = NSSize(width: 600, height: 400)
-let image = NSImage(size: size)
-image.lockFocus()
+let outputPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "background.png"
+let pointWidth: CGFloat = 600
+let pointHeight: CGFloat = 400
 
-guard let bgGradient = NSGradient(colors: [
-    NSColor(calibratedRed: 0.10, green: 0.11, blue: 0.14, alpha: 1.0),
-    NSColor(calibratedRed: 0.16, green: 0.18, blue: 0.24, alpha: 1.0)
-]) else {
-    fputs("failed to create background gradient\n", stderr)
+guard let rep = NSBitmapImageRep(
+    bitmapDataPlanes: nil,
+    pixelsWide: 1200,
+    pixelsHigh: 800,
+    bitsPerSample: 8,
+    samplesPerPixel: 4,
+    hasAlpha: true,
+    isPlanar: false,
+    colorSpaceName: .deviceRGB,
+    bytesPerRow: 0,
+    bitsPerPixel: 0
+) else {
+    fputs("Failed to render the DMG background.\n", stderr)
     exit(1)
 }
-bgGradient.draw(in: NSRect(origin: .zero, size: size), angle: 270)
+rep.size = NSSize(width: pointWidth, height: pointHeight)
 
-func draw(
-    _ text: String,
-    at point: NSPoint,
-    size fontSize: CGFloat,
-    color: NSColor,
-    bold: Bool = false,
-    align: NSTextAlignment = .left
-) {
-    let style = NSMutableParagraphStyle()
-    style.alignment = align
-    let attrs: [NSAttributedString.Key: Any] = [
-        .font: bold ? NSFont.boldSystemFont(ofSize: fontSize) : NSFont.systemFont(ofSize: fontSize),
-        .foregroundColor: color,
-        .paragraphStyle: style
-    ]
-    (text as NSString).draw(at: point, withAttributes: attrs)
+guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
+    fputs("Failed to render the DMG background.\n", stderr)
+    exit(1)
 }
 
-let white = NSColor.white
-let dim = NSColor(white: 0.75, alpha: 1.0)
-let accent = NSColor(calibratedRed: 0.40, green: 0.70, blue: 1.0, alpha: 1.0)
+NSGraphicsContext.saveGraphicsState()
+NSGraphicsContext.current = context
+context.shouldAntialias = true
+context.imageInterpolation = .high
+context.cgContext.setShouldAntialias(true)
+context.cgContext.setShouldSmoothFonts(true)
 
-draw("SystemEQ for Mac", at: NSPoint(x: 30, y: 360), size: 22, color: white, bold: true)
-draw("Drag the app to Applications -->", at: NSPoint(x: 30, y: 330), size: 13, color: dim)
+let canvas = NSRect(x: 0, y: 0, width: pointWidth, height: pointHeight)
+NSColor.white.setFill()
+canvas.fill()
 
-let arrowY: CGFloat = 210
+guard let background = NSGradient(colors: [
+    NSColor(deviceRed: 0.11, green: 0.12, blue: 0.14, alpha: 1.0),
+    NSColor(deviceRed: 0.18, green: 0.20, blue: 0.23, alpha: 1.0),
+    NSColor(deviceRed: 0.105, green: 0.11, blue: 0.125, alpha: 1.0)
+]) else {
+    fputs("Failed to render the DMG background.\n", stderr)
+    exit(1)
+}
+background.draw(in: canvas, angle: -90)
+
+func yFromTop(_ top: CGFloat, height: CGFloat) -> CGFloat {
+    pointHeight - top - height
+}
+
+guard let glass = NSGradient(colors: [
+    NSColor(white: 1, alpha: 0.06),
+    NSColor(white: 1, alpha: 0.12),
+    NSColor(deviceRed: 0.50, green: 0.53, blue: 0.57, alpha: 1),
+    NSColor(deviceRed: 0.50, green: 0.53, blue: 0.57, alpha: 1)
+]) else {
+    fputs("Failed to render the DMG background.\n", stderr)
+    exit(1)
+}
+
+for (x, top) in [(150, 114), (450, 114), (300, 228)] {
+    let rect = NSRect(x: CGFloat(x) - 71, y: yFromTop(CGFloat(top), height: 132), width: 142, height: 132)
+    let panel = NSBezierPath(roundedRect: rect, xRadius: 22, yRadius: 22)
+    glass.draw(in: panel, angle: -90)
+    NSColor(white: 1, alpha: 0.16).setStroke()
+    panel.lineWidth = 0.75
+    panel.stroke()
+}
+
+let headingText = "Install SystemEQ"
+let headingAttrs: [NSAttributedString.Key: Any] = [
+    .font: NSFont.systemFont(ofSize: 25, weight: .semibold),
+    .foregroundColor: NSColor(deviceRed: 0.96, green: 0.97, blue: 0.99, alpha: 1.0),
+    .kern: -0.35
+]
+let heading = NSAttributedString(string: headingText, attributes: headingAttrs)
+let headingSize = heading.size()
+let headingX = (pointWidth - headingSize.width) / 2
+heading.draw(at: NSPoint(x: headingX, y: yFromTop(56, height: headingSize.height)))
+
+let subtitleAttrs: [NSAttributedString.Key: Any] = [
+    .font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
+    .foregroundColor: NSColor(deviceRed: 0.76, green: 0.79, blue: 0.84, alpha: 1.0),
+    .kern: 0.05
+]
+let subtitle = NSAttributedString(string: "Drag the app to the Applications folder.", attributes: subtitleAttrs)
+let subtitleSize = subtitle.size()
+subtitle.draw(at: NSPoint(x: (pointWidth - subtitleSize.width) / 2, y: yFromTop(87, height: subtitleSize.height)))
+
+let barCount = 6
+let barWidth: CGFloat = 3.0
+let barSpacing: CGFloat = 4.2
+let barGap: CGFloat = 17.0
+let headingMinX = headingX
+let headingMaxX = headingX + headingSize.width
+let headingCenterTop = 56 + headingSize.height / 2
+let headingCenterY = pointHeight - headingCenterTop
+
+let accent = NSColor(deviceRed: 0.20, green: 0.64, blue: 1, alpha: 1)
+
+for i in 0..<barCount {
+    let proximity = 1.0 - CGFloat(i) / CGFloat(barCount - 1)
+    let height = 4.5 + 11.5 * proximity
+    let alpha = 0.15 + 0.62 * proximity
+    let color = accent.withAlphaComponent(alpha)
+    let leftX = headingMinX - barGap - barWidth - CGFloat(i) * (barWidth + barSpacing)
+    let rightX = headingMaxX + barGap + CGFloat(i) * (barWidth + barSpacing)
+    let rectY = headingCenterY - height / 2
+    color.setFill()
+    NSBezierPath(
+        roundedRect: NSRect(x: leftX, y: rectY, width: barWidth, height: height),
+        xRadius: barWidth / 2,
+        yRadius: barWidth / 2
+    ).fill()
+    NSBezierPath(
+        roundedRect: NSRect(x: rightX, y: rectY, width: barWidth, height: height),
+        xRadius: barWidth / 2,
+        yRadius: barWidth / 2
+    ).fill()
+}
+
+let arrowY = pointHeight - 166
 let arrow = NSBezierPath()
-arrow.move(to: NSPoint(x: 235, y: arrowY))
-arrow.line(to: NSPoint(x: 380, y: arrowY))
-arrow.move(to: NSPoint(x: 365, y: arrowY + 12))
-arrow.line(to: NSPoint(x: 385, y: arrowY))
-arrow.line(to: NSPoint(x: 365, y: arrowY - 12))
+arrow.move(to: NSPoint(x: 251, y: arrowY))
+arrow.line(to: NSPoint(x: 349, y: arrowY))
+arrow.move(to: NSPoint(x: 331, y: arrowY + 16))
+arrow.line(to: NSPoint(x: 349, y: arrowY))
+arrow.line(to: NSPoint(x: 331, y: arrowY - 16))
+arrow.lineWidth = 5
+arrow.lineCapStyle = .round
+arrow.lineJoinStyle = .round
 accent.setStroke()
-arrow.lineWidth = 3
 arrow.stroke()
 
-draw(
-    "Developer ID signed and notarized. github.com/denzam/SystemEQ-for-Mac",
-    at: NSPoint(x: 30, y: 25),
-    size: 9,
-    color: dim
-)
+NSGraphicsContext.restoreGraphicsState()
 
-image.unlockFocus()
-
-guard let tiff = image.tiffRepresentation,
-      let rep = NSBitmapImageRep(data: tiff),
-      let png = rep.representation(using: .png, properties: [:]) else {
-    fputs("failed to render\n", stderr)
+guard let png = rep.representation(using: .png, properties: [:]) else {
+    fputs("Failed to render the DMG background.\n", stderr)
     exit(1)
 }
 
-let outPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "background.png"
-try png.write(to: URL(fileURLWithPath: outPath))
-print("wrote \(outPath)")
+try png.write(to: URL(fileURLWithPath: outputPath), options: .atomic)
