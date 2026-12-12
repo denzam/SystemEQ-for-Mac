@@ -336,12 +336,12 @@
     },
     {
       "date": "2026-12-12",
-      "total": 4971,
-      "dmg": 4110,
+      "total": 4974,
+      "dmg": 4113,
       "zip": 330,
       "homebrew": 531,
       "other": 4156,
-      "total_all_assets": 9127
+      "total_all_assets": 9130
     }
   ]
 }
