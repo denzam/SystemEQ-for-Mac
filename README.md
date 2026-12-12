@@ -26,9 +26,16 @@ no telemetry.
 | :---: | :---: | :---: | :---: |
 | [![Main menu](Docs/screenshots/01-main.jpeg)](Docs/screenshots/01-main.jpeg) | [![AutoEQ](Docs/screenshots/07-autoeq-library.png)](Docs/screenshots/07-autoeq-library.png) | [![Calibration](Docs/screenshots/02-calibration-mode.png)](Docs/screenshots/02-calibration-mode.png) | [![Visualizer](Docs/screenshots/15-visualizer-active.jpeg)](Docs/screenshots/15-visualizer-active.jpeg) |
 
-| Subjective Room Tuning | Resonance Finder | Device-Aware Presets |
+| Subjective Room Tuning | Resonance Finder | Appearance & Settings |
 | :---: | :---: | :---: |
 | [![Room Tuning](Docs/screenshots/04-room-tuning.png)](Docs/screenshots/04-room-tuning.png) | [![Resonance Finder](Docs/screenshots/05-resonance-sweep.png)](Docs/screenshots/05-resonance-sweep.png) | [![Settings](Docs/screenshots/10-settings-language.jpeg)](Docs/screenshots/10-settings-language.jpeg) |
+
+## 🆕 What's new in 1.5.1
+
+- Four appearance themes: System, Light, Dark and Vice Neon.
+- Room tuning, hearing compensation, saved profiles and A/B comparison now live in the Calibration window.
+- Native Process Tap buffer selector from Automatic down to 8–1024 frames.
+- Rig-aware AutoEQ measurements and the community Beyerdynamic DT 770 Pro X preset by Alpagan Barut.
 
 ## ✨ Features
 
@@ -46,6 +53,7 @@ no telemetry.
 - **Launch at Login** — Optional macOS login item
 - **Menu Bar Mode** — Optionally hide the Dock icon while keeping the menu bar control
 - **Multi-language** — English, Italian, Ukrainian
+- **Appearance themes** — System, Light, Dark and Vice Neon, with glass-style windows
 
 ### Audio Engine
 
@@ -54,12 +62,14 @@ no telemetry.
 - **Peak Meters** — Real-time audio level monitoring
 - **Clipping Protection** — Automatic gain reduction and preamp control
 - **Keyboard Volume** — Uses macOS volume control when the selected device supports it, and optional software volume via Accessibility media-key access on Native outputs without hardware volume
+- **Native buffer selector** — Automatic or 8–1024 frames on Process Tap, applied without losing output volume, mute or preamp
 
 ### AutoEQ Integration
 
 - **SQLite Database** — Local offline search uses SQLite FTS5.
 - **Offline SQLite + Network Fallback** — Instant local database search with GitHub fallback
 - **ParametricEQ & GraphicEQ** — Full format support
+- **Rig-aware measurements** — When one headphone model has several measurements, pick the measurement rig; existing Favorites migrate safely
 
 ## 🚀 Quick Start
 

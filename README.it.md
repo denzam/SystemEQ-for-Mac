@@ -25,9 +25,16 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 | :---: | :---: | :---: | :---: |
 | [![Menu principale](Docs/screenshots/01-main.jpeg)](Docs/screenshots/01-main.jpeg) | [![AutoEQ](Docs/screenshots/07-autoeq-library.png)](Docs/screenshots/07-autoeq-library.png) | [![Calibrazione](Docs/screenshots/02-calibration-mode.png)](Docs/screenshots/02-calibration-mode.png) | [![Visualizzatore](Docs/screenshots/15-visualizer-active.jpeg)](Docs/screenshots/15-visualizer-active.jpeg) |
 
-| Regolazione Soggettiva Stanza | Trova Risonanze | Preset per uscita |
+| Regolazione Soggettiva Stanza | Trova Risonanze | Aspetto e impostazioni |
 | :---: | :---: | :---: |
 | [![Regolazione ambiente](Docs/screenshots/04-room-tuning.png)](Docs/screenshots/04-room-tuning.png) | [![Ricerca risonanze](Docs/screenshots/05-resonance-sweep.png)](Docs/screenshots/05-resonance-sweep.png) | [![Impostazioni](Docs/screenshots/10-settings-language.jpeg)](Docs/screenshots/10-settings-language.jpeg) |
+
+## 🆕 Novità della 1.5.1
+
+- Quattro temi: System, Light, Dark e Vice Neon.
+- Regolazione stanza, compensazione udito, profili salvati e confronto A/B ora nella finestra Calibrazione.
+- Selettore buffer Native Process Tap da Automatico a 8–1024 frame.
+- Misurazioni AutoEQ rig-aware e preset Beyerdynamic DT 770 Pro X della community di Alpagan Barut.
 
 ## ✨ Funzionalità
 
@@ -45,6 +52,7 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 - **Avvia al login** — Login Item opzionale di macOS
 - **Nascondi icona dal Dock** — Mantiene il controllo nella barra dei menu
 - **Multilingua** — Inglese, Italiano, Ucraino
+- **Temi dell’interfaccia** — System, Light, Dark e Vice Neon con finestre in stile glass
 
 ### Motore audio
 
@@ -53,12 +61,14 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 - **Peak Meter** — Monitoraggio del livello audio in tempo reale
 - **Protezione dal clipping** — Riduzione automatica del guadagno e controllo del preamplificatore
 - **Supporto tasti multimediali** — Controllo volume da tastiera
+- **Selettore buffer Native** — Automatico o 8–1024 frame su Process Tap, senza perdere volume, mute o preamp
 
 ### Integrazione AutoEQ
 
 - **Database SQLite** — La ricerca offline locale usa SQLite FTS5.
 - **SQLite offline + fallback di rete** — Ricerca istantanea nel database locale con fallback su GitHub
 - **ParametricEQ e GraphicEQ** — Supporto completo dei formati
+- **Misurazioni rig-aware** — Se un modello ha più misurazioni, scegli il rig; i Preferiti esistenti migrano in modo sicuro
 
 ## 🚀 Avvio rapido
 

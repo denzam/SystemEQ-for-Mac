@@ -25,9 +25,16 @@
 | :---: | :---: | :---: | :---: |
 | [![Головне меню](Docs/screenshots/01-main.jpeg)](Docs/screenshots/01-main.jpeg) | [![AutoEQ](Docs/screenshots/07-autoeq-library.png)](Docs/screenshots/07-autoeq-library.png) | [![Калібрація](Docs/screenshots/02-calibration-mode.png)](Docs/screenshots/02-calibration-mode.png) | [![Візуалізатор](Docs/screenshots/15-visualizer-active.jpeg)](Docs/screenshots/15-visualizer-active.jpeg) |
 
-| Суб’єктивне налаштування кімнати | Пошук резонансів | Пресети для кожного виводу |
+| Суб’єктивне налаштування кімнати | Пошук резонансів | Вигляд і налаштування |
 | :---: | :---: | :---: |
 | [![Налаштування кімнати](Docs/screenshots/04-room-tuning.png)](Docs/screenshots/04-room-tuning.png) | [![Пошук резонансів](Docs/screenshots/05-resonance-sweep.png)](Docs/screenshots/05-resonance-sweep.png) | [![Налаштування](Docs/screenshots/10-settings-language.jpeg)](Docs/screenshots/10-settings-language.jpeg) |
+
+## 🆕 Що нового в 1.5.1
+
+- Чотири теми оформлення: System, Light, Dark і Vice Neon.
+- Налаштування кімнати, компенсація слуху, збережені профілі та A/B тепер у вікні Calibration.
+- Вибір буфера Native Process Tap від Automatic до 8–1024 кадрів.
+- Rig-aware вимірювання AutoEQ і пресет Beyerdynamic DT 770 Pro X від Alpagan Barut.
 
 ## ✨ Можливості
 
@@ -45,6 +52,7 @@
 - **Запускати при вході** — Необов’язковий Login Item macOS
 - **Ховати іконку з Dock** — За бажанням залишає керування лише в меню-барі
 - **Багатомовність** — Англійська, Італійська, Українська
+- **Теми оформлення** — System, Light, Dark і Vice Neon зі скляними вікнами
 
 ### Аудіодвигун
 
@@ -53,12 +61,14 @@
 - **Пік-метри** — Моніторинг рівня звуку в реальному часі
 - **Захист від кліпінгу** — Автоматичне зменшення підсилення та контроль преампу
 - **Підтримка медіаклавіш** — Керування гучністю з клавіатури
+- **Вибір буфера Native** — Automatic або 8–1024 кадри для Process Tap без втрати гучності, mute чи преампу
 
 ### Інтеграція з AutoEQ
 
 - **SQLite-база даних** — Локальний офлайн-пошук використовує SQLite FTS5.
 - **Офлайн SQLite + мережевий fallback** — Миттєвий пошук у локальній базі з резервним зверненням до GitHub
 - **ParametricEQ та GraphicEQ** — Повна підтримка форматів
+- **Варіанти вимірювань** — Якщо для моделі є кілька вимірювань, вибери rig; старі Обрані мігрують безпечно
 
 ## 🚀 Швидкий старт
 
