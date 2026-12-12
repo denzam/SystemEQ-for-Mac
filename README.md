@@ -30,6 +30,16 @@ no telemetry.
 | :---: | :---: | :---: |
 | [![Room Tuning](Docs/screenshots/04-room-tuning.png)](Docs/screenshots/04-room-tuning.png) | [![Resonance Finder](Docs/screenshots/05-resonance-sweep.png)](Docs/screenshots/05-resonance-sweep.png) | [![Settings](Docs/screenshots/10-settings-language.jpeg)](Docs/screenshots/10-settings-language.jpeg) |
 
+### More screenshots
+
+| Calibration (scrolled) | Room Tuning (scrolled) | Resonance Finder (scrolled) |
+| :---: | :---: | :---: |
+| [![Calibration reference level](Docs/screenshots/02-calibration-lower.png)](Docs/screenshots/02-calibration-lower.png) | [![Room tuning resonances](Docs/screenshots/04-room-tuning-lower.png)](Docs/screenshots/04-room-tuning-lower.png) | [![Resonance list](Docs/screenshots/05-resonance-lower.png)](Docs/screenshots/05-resonance-lower.png) |
+
+| Settings — startup & general | Settings — updates, database & links |
+| :---: | :---: |
+| [![Settings startup](Docs/screenshots/10-settings-middle.jpeg)](Docs/screenshots/10-settings-middle.jpeg) | [![Settings lower sections](Docs/screenshots/10-settings-lower.jpeg)](Docs/screenshots/10-settings-lower.jpeg) |
+
 ## 🆕 What's new in 1.5.1
 
 - Four appearance themes: System, Light, Dark and Vice Neon.

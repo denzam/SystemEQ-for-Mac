@@ -29,6 +29,16 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 | :---: | :---: | :---: |
 | [![Regolazione ambiente](Docs/screenshots/04-room-tuning.png)](Docs/screenshots/04-room-tuning.png) | [![Ricerca risonanze](Docs/screenshots/05-resonance-sweep.png)](Docs/screenshots/05-resonance-sweep.png) | [![Impostazioni](Docs/screenshots/10-settings-language.jpeg)](Docs/screenshots/10-settings-language.jpeg) |
 
+### Altre schermate
+
+| Calibrazione (scorsa) | Regolazione stanza (scorsa) | Trova risonanze (scorsa) |
+| :---: | :---: | :---: |
+| [![Livello di riferimento](Docs/screenshots/02-calibration-lower.png)](Docs/screenshots/02-calibration-lower.png) | [![Risonanze della stanza](Docs/screenshots/04-room-tuning-lower.png)](Docs/screenshots/04-room-tuning-lower.png) | [![Elenco risonanze](Docs/screenshots/05-resonance-lower.png)](Docs/screenshots/05-resonance-lower.png) |
+
+| Impostazioni — avvio e generali | Impostazioni — aggiornamenti, database e link |
+| :---: | :---: |
+| [![Avvio e generali](Docs/screenshots/10-settings-middle.jpeg)](Docs/screenshots/10-settings-middle.jpeg) | [![Sezioni inferiori](Docs/screenshots/10-settings-lower.jpeg)](Docs/screenshots/10-settings-lower.jpeg) |
+
 ## 🆕 Novità della 1.5.1
 
 - Quattro temi: System, Light, Dark e Vice Neon.

@@ -29,6 +29,16 @@
 | :---: | :---: | :---: |
 | [![Налаштування кімнати](Docs/screenshots/04-room-tuning.png)](Docs/screenshots/04-room-tuning.png) | [![Пошук резонансів](Docs/screenshots/05-resonance-sweep.png)](Docs/screenshots/05-resonance-sweep.png) | [![Налаштування](Docs/screenshots/10-settings-language.jpeg)](Docs/screenshots/10-settings-language.jpeg) |
 
+### Більше скріншотів
+
+| Калібрація (прокручено) | Налаштування кімнати (прокручено) | Пошук резонансів (прокручено) |
+| :---: | :---: | :---: |
+| [![Опорний рівень калібрації](Docs/screenshots/02-calibration-lower.png)](Docs/screenshots/02-calibration-lower.png) | [![Резонанси кімнати](Docs/screenshots/04-room-tuning-lower.png)](Docs/screenshots/04-room-tuning-lower.png) | [![Список резонансів](Docs/screenshots/05-resonance-lower.png)](Docs/screenshots/05-resonance-lower.png) |
+
+| Налаштування — запуск і загальні | Налаштування — оновлення, база й посилання |
+| :---: | :---: |
+| [![Запуск і загальні](Docs/screenshots/10-settings-middle.jpeg)](Docs/screenshots/10-settings-middle.jpeg) | [![Нижні секції налаштувань](Docs/screenshots/10-settings-lower.jpeg)](Docs/screenshots/10-settings-lower.jpeg) |
+
 ## 🆕 Що нового в 1.5.1
 
 - Чотири теми оформлення: System, Light, Dark і Vice Neon.
