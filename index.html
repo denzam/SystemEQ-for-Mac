@@ -1205,11 +1205,16 @@
         <div>
           <button class="carousel-slide" type="button" data-gallery-slide="main" data-gallery-image="screenshots/01-main.jpeg"><img src="screenshots/01-main.jpeg" alt="Main menu" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.main">Main menu</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="calibration" data-gallery-image="screenshots/02-calibration-mode.png" hidden><img src="screenshots/02-calibration-mode.png" alt="Calibration mode" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.calibration">Equal loudness calibration</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="calibration" data-gallery-image="screenshots/02-calibration-lower.png" hidden><img src="screenshots/02-calibration-lower.png" alt="Calibration reference level" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.calibrationLower">Reference level and guide</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="room" data-gallery-image="screenshots/04-room-tuning.png" hidden><img src="screenshots/04-room-tuning.png" alt="Subjective room tuning" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.roomTuning">Subjective room tuning</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="room" data-gallery-image="screenshots/04-room-tuning-lower.png" hidden><img src="screenshots/04-room-tuning-lower.png" alt="Room tuning resonances" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.roomTuningLower">Detected resonances</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="resonance" data-gallery-image="screenshots/05-resonance-sweep.png" hidden><img src="screenshots/05-resonance-sweep.png" alt="Resonance sweep" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.resonance">Resonance finder</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="resonance" data-gallery-image="screenshots/05-resonance-lower.png" hidden><img src="screenshots/05-resonance-lower.png" alt="Resonance list" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.resonanceLower">Detected resonances</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="autoeq" data-gallery-image="screenshots/07-autoeq-library.png" hidden><img src="screenshots/07-autoeq-library.png" alt="AutoEQ preset library" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.autoeq">AutoEQ preset library</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="routing" data-gallery-image="screenshots/09-routing.png" hidden><img src="screenshots/09-routing.png" alt="Audio routing" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.routing">Audio routing</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-language.jpeg" hidden><img src="screenshots/10-settings-language.jpeg" alt="Language and appearance settings" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsLanguage">Language &amp; appearance</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-middle.jpeg" hidden><img src="screenshots/10-settings-middle.jpeg" alt="Startup and general settings" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsMiddle">Startup &amp; general</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-lower.jpeg" hidden><img src="screenshots/10-settings-lower.jpeg" alt="Updates, database, diagnostics and links" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsLower">Updates, database &amp; links</span></button>
           <button class="carousel-slide" type="button" data-gallery-slide="visualizer" data-gallery-image="screenshots/15-visualizer-active.jpeg" hidden><img src="screenshots/15-visualizer-active.jpeg" alt="Visualizer in action" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.visualizerLive">Visualizer in action</span></button>
         </div>
         <button class="carousel-control" type="button" data-gallery-next data-i18n-aria="gallery.next" aria-label="Next screenshot">›</button>
@@ -1478,10 +1483,13 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "shot.eq10": "10-band equalizer",
       "shot.eq31": "31-band equalizer",
       "shot.calibration": "Equal loudness calibration",
+      "shot.calibrationLower": "Reference level and guide",
       "shot.calibrationReference": "Reference level",
       "shot.roomTuning": "Subjective room tuning",
+      "shot.roomTuningLower": "Detected resonances",
       "shot.roomTuningManual": "Manual frequency test",
       "shot.resonance": "Resonance finder",
+      "shot.resonanceLower": "Detected resonances",
       "shot.resonanceManual": "Manual frequency test",
       "shot.autoeq": "AutoEQ preset library",
       "shot.autoeqSettings": "EQ settings",
@@ -1489,6 +1497,8 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "shot.settings": "Settings, device-aware presets &amp; updates",
       "shot.settingsDevicePresets": "Device-aware presets and updates",
       "shot.settingsLanguage": "Language & appearance",
+      "shot.settingsMiddle": "Startup & general",
+      "shot.settingsLower": "Updates, database & links",
       "shot.settingsStartup": "Startup & audio engine",
       "shot.settingsGeneral": "General & updates",
       "shot.settingsDiagnostics": "Diagnostics",
@@ -1647,10 +1657,13 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "shot.eq10": "Equalizzatore a 10 bande",
       "shot.eq31": "Equalizzatore a 31 bande",
       "shot.calibration": "Calibrazione equal loudness",
+      "shot.calibrationLower": "Livello di riferimento e guida",
       "shot.calibrationReference": "Livello di riferimento",
       "shot.roomTuning": "Taratura soggettiva della stanza",
+      "shot.roomTuningLower": "Risonanze rilevate",
       "shot.roomTuningManual": "Test manuale delle frequenze",
       "shot.resonance": "Ricerca risonanze",
+      "shot.resonanceLower": "Risonanze rilevate",
       "shot.resonanceManual": "Test manuale delle frequenze",
       "shot.autoeq": "Libreria preset AutoEQ",
       "shot.autoeqSettings": "Impostazioni EQ",
@@ -1658,6 +1671,8 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "shot.settings": "Impostazioni, preset per uscita e aggiornamenti",
       "shot.settingsDevicePresets": "Preset per uscita e aggiornamenti",
       "shot.settingsLanguage": "Lingua e aspetto",
+      "shot.settingsMiddle": "Avvio e generali",
+      "shot.settingsLower": "Aggiornamenti, database e link",
       "shot.settingsStartup": "Avvio e motore audio",
       "shot.settingsGeneral": "Generali e aggiornamenti",
       "shot.settingsDiagnostics": "Diagnostica",
@@ -1816,10 +1831,13 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "shot.eq10": "10-смуговий еквалайзер",
       "shot.eq31": "31-смуговий еквалайзер",
       "shot.calibration": "Калібрування рівної гучності",
+      "shot.calibrationLower": "Опорний рівень і підказки",
       "shot.calibrationReference": "Рівень відліку",
       "shot.roomTuning": "Суб'єктивне налаштування кімнати",
+      "shot.roomTuningLower": "Виявлені резонанси",
       "shot.roomTuningManual": "Ручна перевірка частот",
       "shot.resonance": "Пошук резонансів",
+      "shot.resonanceLower": "Виявлені резонанси",
       "shot.resonanceManual": "Ручна перевірка частот",
       "shot.autoeq": "Бібліотека пресетів AutoEQ",
       "shot.autoeqSettings": "Налаштування EQ",
@@ -1827,6 +1845,8 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "shot.settings": "Налаштування, пресети для виводів та оновлення",
       "shot.settingsDevicePresets": "Пресети для виводів та оновлення",
       "shot.settingsLanguage": "Мова й вигляд",
+      "shot.settingsMiddle": "Запуск і загальні",
+      "shot.settingsLower": "Оновлення, база й посилання",
       "shot.settingsStartup": "Запуск і аудіодвигун",
       "shot.settingsGeneral": "Загальні та оновлення",
       "shot.settingsDiagnostics": "Діагностика",
