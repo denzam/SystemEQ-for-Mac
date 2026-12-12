@@ -62,6 +62,7 @@ xcodebuild \
     -configuration Release \
     -derivedDataPath "$TEMP_DERIVED" \
     -destination "platform=macOS" \
+    ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
     -quiet \
     build
 
@@ -70,6 +71,13 @@ APP_PATH="$TEMP_DERIVED/Build/Products/Release/$SCHEME.app"
 
 if [[ ! -d "$APP_PATH" ]]; then
     echo "❌ Failed to find built app"
+    exit 1
+fi
+
+if ! bash "$PROJECT_DIR/Scripts/check_no_code_coverage.sh" \
+    "$APP_PATH/Contents/MacOS/$SCHEME" \
+    "$APP_PATH/Contents/Helpers/ProjectMHelper.app/Contents/MacOS/ProjectMHelper"; then
+    echo "❌ Release build contains code-coverage instrumentation" >&2
     exit 1
 fi
 

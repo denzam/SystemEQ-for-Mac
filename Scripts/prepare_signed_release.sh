@@ -110,6 +110,11 @@ def signing_components(app):
     return [app / path for path in (*MACHOS[2:6], *SPARKLE_COMPONENTS, HELPER, Path("."))]
 
 
+def require_no_code_coverage(executable, label):
+    result = run(["bash", ROOT / "Scripts/check_no_code_coverage.sh", executable], diagnostic(f"{label}-coverage.log"))
+    require(result.stdout.strip(), f"Coverage checker produced no result: {executable}")
+
+
 def verify(app, state, label):
     inventory(app)
     requirement = f'anchor apple generic and certificate leaf[subject.OU] = "{state["team"]}" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
@@ -125,6 +130,8 @@ def verify(app, state, label):
             expected_version = state["version"] if component in (app, app / HELPER) else SPARKLE_VERSION
             require(info["CFBundleShortVersionString"] == expected_version, "App/helper or Sparkle version mismatch")
             executable = component / ("Versions/B" if framework else "Contents/MacOS") / info["CFBundleExecutable"]
+        if component in (app, app / HELPER):
+            require_no_code_coverage(executable, f"{label}-{index}")
         arches = run(["lipo", "-archs", executable], diagnostic(f"{label}-{index}-architectures.log")).stdout.decode().split()
         require(set(arches) == {"arm64", "x86_64"}, f"Not a universal binary: {component}")
         for arch in ("arm64", "x86_64"):
@@ -400,7 +407,7 @@ def main():
         RUN = Path(tempfile.mkdtemp(prefix="release-", dir=base))
         print(f"Artifacts and diagnostics: {RUN}", flush=True)
         archive = RUN / "SystemEQ.xcarchive"
-        run(["xcodebuild", "archive", "-project", ROOT / f"{NAME}.xcodeproj", "-scheme", NAME, "-configuration", "Release", "-destination", "generic/platform=macOS", "-derivedDataPath", RUN / "DerivedData", "-archivePath", archive, "ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO", "CODE_SIGNING_ALLOWED=NO", "-onlyUsePackageVersionsFromResolvedFile", "-quiet"], RUN / "archive.log", timeout=1800)
+        run(["xcodebuild", "archive", "-project", ROOT / f"{NAME}.xcodeproj", "-scheme", NAME, "-configuration", "Release", "-destination", "generic/platform=macOS", "-derivedDataPath", RUN / "DerivedData", "-archivePath", archive, "ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO", "CODE_SIGNING_ALLOWED=NO", "ENABLE_CODE_COVERAGE=NO", "CLANG_COVERAGE_MAPPING=NO", "-onlyUsePackageVersionsFromResolvedFile", "-quiet"], RUN / "archive.log", timeout=1800)
         source = archive / "Products/Applications" / f"{NAME}.app"
         inventory(source)
         app = RUN / f"{NAME}.app"

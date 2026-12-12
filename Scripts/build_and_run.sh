@@ -333,8 +333,16 @@ if ! "$XCODEBUILD" -project "$ROOT_DIR/SystemEQ for Mac.xcodeproj" \
     -scheme "$APP_NAME" -configuration Release \
     -destination "platform=macOS,arch=arm64" -derivedDataPath "$DERIVED_DATA" \
     CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+    ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
     build >"$LOG_DIR/build.log" 2>&1; then
     tail -60 "$LOG_DIR/build.log" >&2
+    exit 1
+fi
+
+if ! bash "$ROOT_DIR/Scripts/check_no_code_coverage.sh" \
+    "$APP_BUNDLE/Contents/MacOS/$APP_NAME" \
+    "$APP_BUNDLE/Contents/Helpers/ProjectMHelper.app/Contents/MacOS/ProjectMHelper"; then
+    echo "Error: refusing to sign/install a build with code-coverage instrumentation." >&2
     exit 1
 fi
 

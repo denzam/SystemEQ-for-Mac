@@ -271,6 +271,7 @@ class ReleaseScriptTests(unittest.TestCase):
         )
         for name in self.names:
             shutil.copyfile(source / name, self.scripts / name)
+        shutil.copyfile(source / "check_no_code_coverage.sh", self.scripts / "check_no_code_coverage.sh")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.log = self.root / "calls"
@@ -340,7 +341,10 @@ class ReleaseScriptTests(unittest.TestCase):
 if [[ "${FAIL_STAGE:-}" == archive ]]; then exit 7; fi
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == -archivePath ]]; then
-        mkdir -p "$2/Products/Applications/SystemEQ for Mac.app/Contents/Resources"
+        app="$2/Products/Applications/SystemEQ for Mac.app"
+        mkdir -p "$app/Contents/Resources" "$app/Contents/MacOS" "$app/Contents/Helpers/ProjectMHelper.app/Contents/MacOS"
+        printf 'binary' > "$app/Contents/MacOS/SystemEQ for Mac"
+        printf 'binary' > "$app/Contents/Helpers/ProjectMHelper.app/Contents/MacOS/ProjectMHelper"
         break
     fi
     shift
@@ -358,6 +362,11 @@ esac''')
         self.stub("mv", '''
 if [[ "${FAIL_STAGE:-}" == publish && "$1" == *systemeq-dmg*/SystemEQ-v1.4.4.dmg ]]; then exit 11; fi
 /bin/mv "$@"''')
+        self.stub("lipo", "echo arm64")
+        self.stub("otool", '''
+printf '%s:\\n' "${@: -1}"
+printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\n'
+''')
         return build, previous
 
     def test_failed_dmg_build_retains_prior_artifacts(self):
@@ -446,6 +455,7 @@ class SignedReleaseTests(unittest.TestCase):
         self.scripts.mkdir(parents=True)
         source = Path(__file__).resolve().parent.parent
         shutil.copyfile(source / "Scripts/prepare_signed_release.sh", self.scripts / "prepare_signed_release.sh")
+        shutil.copyfile(source / "Scripts/check_no_code_coverage.sh", self.scripts / "check_no_code_coverage.sh")
         (self.repo / "Config").mkdir()
         shutil.copyfile(source / "Config/SystemEQ.entitlements", self.repo / "Config/SystemEQ.entitlements")
         (self.scripts / "verify_release_artifacts.sh").write_text(
@@ -516,7 +526,27 @@ elif name == "codesign":
 elif name == "lipo":
     print("arm64" if mode == "thin" else "arm64 x86_64")
 elif name == "otool":
-    print(args[-1] + ":\\n\\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)")
+    arch = args[args.index("-arch") + 1] if "-arch" in args else ""
+    if mode == "otool-fail":
+        sys.stderr.write("otool failed fixture\\n")
+        sys.exit(7)
+    if mode == "otool-empty":
+        sys.exit(0)
+    if mode == "otool-not-macho":
+        print(args[-1] + ":\\nis not an object file")
+        sys.exit(0)
+    if mode == "missing-x86" and arch == "x86_64":
+        sys.exit(0)
+    print(args[-1] + ":")
+    print("Load command 0")
+    print("      cmd LC_SEGMENT_64")
+    print("  segname __TEXT")
+    if mode == "coverage-app" and "ProjectMHelper" not in args[-1]:
+        print("  segname __LLVM_COV")
+    if mode == "coverage-helper" and "ProjectMHelper" in args[-1]:
+        print("  segname __LLVM_COV")
+    if mode == "coverage-x86" and arch == "x86_64":
+        print("  segname __LLVM_COV")
 elif name == "hdiutil":
     if args[0] == "attach":
         if mode == "mount": sys.exit(7)
@@ -643,6 +673,8 @@ else: sys.exit(99)
         self.assertIn("ARCHS=arm64 x86_64", archive)
         self.assertIn("ONLY_ACTIVE_ARCH=NO", archive)
         self.assertIn("CODE_SIGNING_ALLOWED=NO", archive)
+        self.assertIn("ENABLE_CODE_COVERAGE=NO", archive)
+        self.assertIn("CLANG_COVERAGE_MAPPING=NO", archive)
         signed = [call for call in calls if call[0] == "codesign" and "--force" in call]
         self.assertEqual(len(signed), 11)
         self.assertTrue(all(call[-1].endswith(".dylib") for call in signed[:4]))
@@ -657,7 +689,7 @@ else: sys.exit(99)
         self.assertFalse(any(call[0] == "xcrun" for call in calls))
 
     def test_build_failures_preserve_evidence_and_never_report_signed_success(self):
-        for mode in ("archive", "extra-code", "escaping-link", "sign", "verify", "display", "wrong-team", "no-runtime", "no-timestamp", "debug-entitlement", "thin", "bundle", "zip"):
+        for mode in ("archive", "extra-code", "escaping-link", "sign", "verify", "display", "wrong-team", "no-runtime", "no-timestamp", "debug-entitlement", "thin", "bundle", "zip", "coverage-app", "coverage-helper", "coverage-x86", "missing-x86", "otool-fail", "otool-empty", "otool-not-macho"):
             with self.subTest(mode=mode):
                 before = set((self.repo / "LocalArtifacts/SignedReleases").iterdir()) if (self.repo / "LocalArtifacts/SignedReleases").exists() else set()
                 result = self.build(mode)
@@ -1383,6 +1415,134 @@ if name == 'security' and args[0] == 'delete-keychain':
                     self.assertNotEqual(self.invoke(step).returncode, 0)
                     self.assertEqual(self.output.read_bytes(), before)
                 manifest.write_text(json.dumps(original))
+
+
+class CoverageGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="systemeq-coverage-guard-tests-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.scripts = self.root / "Scripts"
+        self.scripts.mkdir()
+        source = Path(__file__).resolve().parent
+        shutil.copyfile(source / "check_no_code_coverage.sh", self.scripts / "check_no_code_coverage.sh")
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.target = self.root / "binary"
+        self.target.write_bytes(b"fixture")
+        lipo = self.bin / "lipo"
+        lipo.write_text('''#!/bin/bash
+case "${LIPO_MODE:-arm64}" in
+    fail) echo "lipo failed fixture" >&2; exit 7 ;;
+    empty) exit 0 ;;
+    noisy) printf 'arm64\\n'; echo "lipo warning fixture" >&2 ;;
+    multiline) printf 'x86_64\\narm64\\n' ;;
+    universal) echo "arm64 x86_64" ;;
+    *) printf '%s\\n' "${LIPO_MODE:-arm64}" ;;
+esac
+''')
+        lipo.chmod(0o755)
+
+        otool = self.bin / "otool"
+        otool.write_text('''#!/bin/bash
+arch=""
+previous=""
+for argument in "$@"; do
+    if [[ "$previous" == "-arch" ]]; then arch="$argument"; fi
+    previous="$argument"
+done
+case "${OTOOL_MODE:-ok}" in
+    fail) echo "otool failed fixture" >&2; exit 7 ;;
+    empty) exit 0 ;;
+    text) echo "is not an object file" >&2; exit 0 ;;
+    fake-listing) printf 'LC_SEGMENT_segname: is not an object file\\n'; exit 0 ;;
+    missing-x86) if [[ "$arch" == "x86_64" ]]; then exit 0; fi ;;
+    coverage-x86) if [[ "$arch" == "x86_64" ]]; then printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\nLoad command 1\\n      cmd LC_SEGMENT_64\\n  segname __LLVM_COV\\n'; exit 0; fi ;;
+    coverage-arm64) if [[ "$arch" == "arm64" ]]; then printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\nLoad command 1\\n      cmd LC_SEGMENT_64\\n  segname __LLVM_COV\\n'; exit 0; fi ;;
+esac
+printf '%s:\\n' "${@: -1}"
+case "${OTOOL_MODE:-ok}" in
+    ok|missing-x86|coverage-x86|coverage-arm64) printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\n' ;;
+    coverage) printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\nLoad command 1\\n      cmd LC_SEGMENT_64\\n  segname __LLVM_COV\\n' ;;
+    profile) printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\nLoad command 1\\n      cmd LC_SEGMENT_64\\n  segname __DATA\\n  sectname __llvm_prf_cnts\\n' ;;
+    long) printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n'; for _ in $(seq 1 10000); do printf '  segname __TEXT\\n'; done; printf '  segname __LLVM_COV\\n' ;;
+    *) exit 99 ;;
+esac
+''')
+        otool.chmod(0o755)
+
+    def run_checker(self, target=None, mode="ok", lipo_mode="arm64", cwd=None):
+        env = dict(
+            os.environ,
+            PATH=f"{self.bin}:/usr/bin:/bin",
+            OTOOL_MODE=mode,
+            LIPO_MODE=lipo_mode,
+        )
+        return subprocess.run(
+            ["/bin/bash", str(self.scripts / "check_no_code_coverage.sh"), str(target or self.target)],
+            cwd=cwd, env=env, capture_output=True, text=True, timeout=20,
+        )
+
+    def test_accepts_clean_listing_and_marker_only_in_path_name(self):
+        for lipo_mode in ("arm64", "universal"):
+            with self.subTest(lipo_mode=lipo_mode):
+                result = self.run_checker(lipo_mode=lipo_mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("OK:", result.stdout)
+
+        named = self.root / "__LLVM_COV_binary"
+        named.write_bytes(b"fixture")
+        result = self.run_checker(named)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_coverage_profiles_tool_failures_and_invalid_listings(self):
+        cases = (
+            ("coverage", "arm64", "code-coverage"),
+            ("coverage-x86", "universal", "code-coverage"),
+            ("coverage-arm64", "multiline", "code-coverage"),
+            ("profile", "arm64", "code-coverage"),
+            ("fail", "arm64", "otool failed"),
+            ("empty", "arm64", "no Mach-O listing"),
+            ("text", "arm64", "otool diagnostics"),
+            ("fake-listing", "arm64", "not a Mach-O"),
+            ("missing-x86", "universal", "no Mach-O listing"),
+            ("ok", "fail", "lipo failed"),
+            ("ok", "empty", "no architectures"),
+            ("ok", "noisy", "lipo diagnostics"),
+        )
+        for mode, lipo_mode, message in cases:
+            with self.subTest(mode=mode, lipo_mode=lipo_mode):
+                result = self.run_checker(mode=mode, lipo_mode=lipo_mode)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(message, result.stderr)
+
+    def test_rejects_glob_expansion_in_lipo_token(self):
+        work = self.root / "glob-work"
+        work.mkdir()
+        (work / "arm64").write_text("fixture", encoding="utf-8")
+        result = self.run_checker(lipo_mode="arm6?", cwd=work)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("unexpected lipo architecture token", result.stderr)
+
+    def test_rejects_missing_target_long_output_and_awk_failure(self):
+        missing = self.root / "missing-binary"
+        result = self.run_checker(missing)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a regular file", result.stderr)
+
+        result = self.run_checker(mode="long")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code-coverage", result.stderr)
+
+        awk = self.bin / "awk"
+        awk.write_text("#!/bin/bash\nexit 2\n")
+        awk.chmod(0o755)
+        try:
+            result = self.run_checker(mode="coverage")
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("failed to inspect", result.stderr)
+        finally:
+            awk.unlink()
 
 
 if __name__ == "__main__":

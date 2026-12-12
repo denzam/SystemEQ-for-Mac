@@ -3673,6 +3673,9 @@ sparkle.mkdir(parents=True, exist_ok=True)
 (sparkle / "XPCServices/Installer.xpc").mkdir(parents=True, exist_ok=True)
 (sparkle / "XPCServices/Downloader.xpc").mkdir(parents=True, exist_ok=True)
 (sparkle / "Updater.app").mkdir(parents=True, exist_ok=True)
+helper_macos = bundle / "Contents/Helpers/ProjectMHelper.app/Contents/MacOS"
+helper_macos.mkdir(parents=True, exist_ok=True)
+(helper_macos / "ProjectMHelper").write_text("binary")
 (bundle / "Contents/Helpers/ProjectMHelper.app/Contents/Frameworks").mkdir(parents=True, exist_ok=True)
 (bundle / "Contents/Helpers/ProjectMHelper.app/Contents/Frameworks/libprojectM-4.4.dylib").write_text("dylib")
 (bundle / "Contents/Helpers/ProjectMHelper.app/Contents/Frameworks/libprojectM-4-playlist.4.dylib").write_text("dylib")
@@ -3739,6 +3742,19 @@ else:
 sys.exit(0)
 """)
         dt.chmod(0o755)
+
+        lipo = self.bin_dir / "lipo"
+        lipo.write_text("""#!/bin/bash
+echo arm64
+""")
+        lipo.chmod(0o755)
+
+        ot = self.bin_dir / "otool"
+        ot.write_text("""#!/bin/bash
+printf '%s:\\n' "${@: -1}"
+printf 'Load command 0\\n      cmd LC_SEGMENT_64\\n  segname __TEXT\\n'
+""")
+        ot.chmod(0o755)
 
     def run_script(self, args, extra_env=None):
         env = dict(

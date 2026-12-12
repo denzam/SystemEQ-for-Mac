@@ -83,6 +83,7 @@ xcodebuild archive \
     CODE_SIGN_IDENTITY="-" \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGNING_ALLOWED=YES \
+    ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
     -quiet
 
 echo "   ✅ Archive complete"
@@ -91,6 +92,13 @@ echo "   ✅ Archive complete"
 echo "📤 [2/4] Exporting and signing .app..."
 mkdir -p "$EXPORT_PATH"
 cp -R "$ARCHIVE_PATH/Products/Applications/$APP_NAME.app" "$EXPORT_PATH/"
+
+if ! bash "$PWD/Scripts/check_no_code_coverage.sh" \
+    "$EXPORT_PATH/$APP_NAME.app/Contents/MacOS/$APP_NAME" \
+    "$EXPORT_PATH/$APP_NAME.app/Contents/Helpers/ProjectMHelper.app/Contents/MacOS/ProjectMHelper"; then
+    echo "   ❌ Archive contains code-coverage instrumentation" >&2
+    exit 1
+fi
 
 echo "   🔏 Ad-hoc signing (no Apple Developer account required)..."
 codesign --deep --force --sign - "$EXPORT_PATH/$APP_NAME.app"
