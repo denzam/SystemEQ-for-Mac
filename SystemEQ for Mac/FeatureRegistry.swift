@@ -17,8 +17,6 @@ enum FeatureID: String, CaseIterable, Identifiable {
     case resonanceFinder // New - Sine Sweep tool for finding resonances
     case autoeq
     case personalized
-    case phoneMicCalibration
-    case qrCalibrationSession
     case routing
     case settings
     case visualizer
@@ -41,8 +39,6 @@ final class FeatureRegistry: ObservableObject {
         Feature(id: .resonanceFinder, title: "Resonance Finder", enabled: false, order: 4),
         Feature(id: .autoeq, title: "AutoEQ presets", enabled: true, order: 5),
         Feature(id: .personalized, title: "Personalized", enabled: false, order: 6),
-        Feature(id: .phoneMicCalibration, title: "Phone Mic Calibration", enabled: false, order: 7),
-        Feature(id: .qrCalibrationSession, title: "QR Calibration Session", enabled: false, order: 11),
         Feature(id: .routing, title: "Routing", enabled: true, order: 8),
         Feature(id: .settings, title: "Settings", enabled: true, order: 9),
         Feature(id: .visualizer, title: "Visualizer", enabled: true, order: 10)

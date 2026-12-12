@@ -687,45 +687,7 @@ public enum LocalizedString: String, CaseIterable {
     case nativePermissionDesc
     case nativePermissionInstructions
     case nativeUnavailable
-    case phoneMicCalibrationTitle
-    case phoneMicCalibrationSubtitle
-    case phoneMicCalibrationDesc
-    case phoneMicSpeakersMode
-    case phoneMicHeadphonesMode
-    case phoneMicHeadphonesNotice
-    case phoneMicOpenQR
-    case phoneMicStopServer
-    case phoneMicStatusApplied
-    case phoneMicStatusWaiting
-    case phoneMicNoNetwork
     case featureDisabled
-    case phoneMicCASetupURL
-    case qrCalibrationTitle
-    case qrCalibrationDesc
-    case qrCalibrationOpen
-    case qrCalibrationStop
-    case qrCalibrationAllowSignal
-    case qrCalibrationScanHint
-    case qrCalibrationShowResult
-    case qrCalibrationHideResult
-    case qrCalibrationResultFormat
-    case qrCalibrationSummaryFormat
-    case qrCalibrationDeviationsTitle
-    case qrCalibrationSuggestedCorrections
-    case qrCalibrationNoPeaksFound
-    case qrCalibrationApplyToPreset
-    case qrCalibrationApplyToFlat
-    case qrCalibrationAppliedToPresetFormat
-    case qrCalibrationAppliedToFlatFormat
-    case qrCalibrationStatusIdle
-    case qrCalibrationStatusPreparing
-    case qrCalibrationStatusWaiting
-    case qrCalibrationStatusPhoneConnected
-    case qrCalibrationStatusReady
-    case qrCalibrationStatusRecording
-    case qrCalibrationStatusCompleted
-    case qrCalibrationStatusError
-    case qrCalibrationStatusCancelled
     case abActiveFiltersCount
     case abNowPlayingOriginal
     case abNowPlayingFiltered

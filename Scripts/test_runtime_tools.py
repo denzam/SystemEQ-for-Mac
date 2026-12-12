@@ -909,6 +909,9 @@ __DECLARATIONS__
     enum SystemEvent { case devicesChanged, defaultOutputChanged, willSleep, didWake }
     let isTestHost = false
     let eventHandler: ((SystemEvent) -> Void)? = nil
+    var isRoutingActive = false
+    var routingStartFailed = false
+    var routingSessionID = UUID()
     let wakeRecovery = RoutingWakeRecovery()
     let metadataRetry = NativeMetadataRetryRecovery()
     static var liveOutputs: [AudioDevice] = []
@@ -1991,13 +1994,6 @@ final class Sweep {
     var stops = 0
     func stopSweep() { stops += 1 }
 }
-final class PhoneServer {
-    var stops = 0
-    func stop() { stops += 1 }
-}
-struct QRCalibrationSessionController {
-    func resetForFeatureOff() async {}
-}
 final class CoreAudioEngine {
     static let shared = CoreAudioEngine()
     var filters: [NotchFilterConfig] = []
@@ -2080,8 +2076,6 @@ final class Timer {
 struct RoomView {
     let calibration = CalibrationEngine()
     let sineSweep = Sweep()
-    let phoneServer = PhoneServer()
-    let qrCalibration = QRCalibrationSessionController()
     @State var appliedNotchFilters: [NotchFilterConfig] = []
     @State var isComparing = false
     @State var gainMatchOffset: Float = 0
@@ -2131,7 +2125,6 @@ case "phasesClose":
         requireIdle(view)
         require(core.filters == local && !timer.isValid, "close did not settle filtered state")
         require(view.sineSweep.stops == 1, "sweep not stopped")
-        require(view.phoneServer.stops == 1, "phone server not stopped")
         let writes = core.writes
         timer.fire(); timer.deliverQueued(); view.disappear()
         require(core.writes == writes, "late callback or repeated close wrote DSP")
@@ -2145,7 +2138,6 @@ case "idleClose":
         view.disappear()
         requireIdle(view)
         require(core.filters == external && core.writes == writes, "idle close overwrote external profile")
-        require(view.phoneServer.stops == 1, "idle close did not stop phone server")
     }
 case "emptyStart":
     let view = RoomView()

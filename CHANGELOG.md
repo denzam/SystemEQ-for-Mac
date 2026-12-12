@@ -18,7 +18,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Make the AutoEQ fixed-band preview easier to read.
 - Polish the Visualizer idle and running states.
 - Coalesce noisy diagnostic events and record AutoEQ/preset actions in the local diagnostic log.
-- Keep Release builds free of code-coverage instrumentation so audio callbacks stay within timing budget.
+- Keep Release builds free of code-coverage instrumentation.
 
 ### Fixed
 - Preserve output volume, mute state and user preamp during backend switches, Native buffer changes, fallback and recovery.
@@ -27,10 +27,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Allow AutoEQ preamps below −20 dB when deeper attenuation is required, without silently dropping Direct filters or applying calibration twice.
 - Keep 10/31 band previews from applying or persisting stale interpolated gains while Apply is pending.
 - Reopen the main window from the Dock and recreate it after it was closed.
-- Keep experimental Personalized, phone-mic calibration, QR calibration session, standalone Room Tuning and Resonance Finder features off by default; gate their windows and the phone-mic server, and protect its local CA key.
+- Keep experimental Personalized, standalone Room Tuning and Resonance Finder features off by default.
 - Bound AutoEQ index and text downloads, keep the last working index on failure, verify the ProjectM preset archive SHA-256 before extraction, and stop downloads when the task is cancelled.
 - Copy the Homebrew install command instead of running it in Terminal, and remove the Apple Events entitlement and usage description.
-- Harden Setup Assistant test-tone ownership and routing guidance so a stale test tone cannot hold the session or be stopped by another window.
+- Harden Setup Assistant test-tone ownership and routing guidance so an interrupted or stale test tone is not reported as success.
 
 ### Thanks
 - Thanks to @AlpaganB for the community Beyerdynamic DT 770 Pro X preset (#39).
