@@ -40,6 +40,10 @@ no telemetry.
 | :---: | :---: |
 | [![Settings startup](Docs/screenshots/10-settings-middle.jpeg)](Docs/screenshots/10-settings-middle.jpeg) | [![Settings lower sections](Docs/screenshots/10-settings-lower.jpeg)](Docs/screenshots/10-settings-lower.jpeg) |
 
+| AutoEQ — fixed-band preview |
+| :---: |
+| [![AutoEQ fixed-band preview](Docs/screenshots/07-autoeq-lower.png)](Docs/screenshots/07-autoeq-lower.png) |
+
 ## 🆕 What's new in 1.5.1
 
 - Four appearance themes: System, Light, Dark and Vice Neon.

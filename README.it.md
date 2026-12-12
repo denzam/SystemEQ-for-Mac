@@ -39,6 +39,10 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 | :---: | :---: |
 | [![Avvio e generali](Docs/screenshots/10-settings-middle.jpeg)](Docs/screenshots/10-settings-middle.jpeg) | [![Sezioni inferiori](Docs/screenshots/10-settings-lower.jpeg)](Docs/screenshots/10-settings-lower.jpeg) |
 
+| AutoEQ — anteprima a bande fisse |
+| :---: |
+| [![AutoEQ fixed-band preview](Docs/screenshots/07-autoeq-lower.png)](Docs/screenshots/07-autoeq-lower.png) |
+
 ## 🆕 Novità della 1.5.1
 
 - Quattro temi: System, Light, Dark e Vice Neon.

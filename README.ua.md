@@ -39,6 +39,10 @@
 | :---: | :---: |
 | [![Запуск і загальні](Docs/screenshots/10-settings-middle.jpeg)](Docs/screenshots/10-settings-middle.jpeg) | [![Нижні секції налаштувань](Docs/screenshots/10-settings-lower.jpeg)](Docs/screenshots/10-settings-lower.jpeg) |
 
+| AutoEQ — попередній перегляд смуг |
+| :---: |
+| [![AutoEQ fixed-band preview](Docs/screenshots/07-autoeq-lower.png)](Docs/screenshots/07-autoeq-lower.png) |
+
 ## 🆕 Що нового в 1.5.1
 
 - Чотири теми оформлення: System, Light, Dark і Vice Neon.
