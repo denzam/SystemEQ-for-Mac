@@ -4,19 +4,21 @@ All notable changes to SystemEQ for Mac are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.5.1] — 2026-12-10
+## [1.5.1] — 2026-12-12
 
 ### Added
 - System, Light, Dark and Vice Neon themes, with refreshed glass cards and centered feature windows.
 - Room tuning, hearing compensation, saved profiles and A/B comparison are now together in the Calibration window.
 - Native Process Tap buffer size selector in Routing (`Automatic`, `8`, `16`, `32`, `64`, `128`, `256`, `512`, `1024` frames) with immediate restart when active and preserved output volume/mute.
 - Measurement rig labels and per-rig selection in AutoEQ search when a headphone model has multiple measurements from the same source, with backward-compatible favorite migration and response verification.
+- Bundled the community Beyerdynamic DT 770 Pro X preset by Alpagan Barut and made it searchable by author.
 
 ### Changed
 - Update the main window subtitle to describe SystemEQ as a semi-professional audio equalizer (EN/IT/UK).
 - Make the AutoEQ fixed-band preview easier to read.
 - Polish the Visualizer idle and running states.
 - Coalesce noisy diagnostic events and record AutoEQ/preset actions in the local diagnostic log.
+- Keep Release builds free of code-coverage instrumentation so audio callbacks stay within timing budget.
 
 ### Fixed
 - Preserve output volume, mute state and user preamp during backend switches, Native buffer changes, fallback and recovery.
@@ -28,6 +30,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Keep experimental Personalized, phone-mic calibration, QR calibration session, standalone Room Tuning and Resonance Finder features off by default; gate their windows and the phone-mic server, and protect its local CA key.
 - Bound AutoEQ index and text downloads, keep the last working index on failure, verify the ProjectM preset archive SHA-256 before extraction, and stop downloads when the task is cancelled.
 - Copy the Homebrew install command instead of running it in Terminal, and remove the Apple Events entitlement and usage description.
+- Harden Setup Assistant test-tone ownership and routing guidance so a stale test tone cannot hold the session or be stopped by another window.
+
+### Thanks
+- Thanks to @AlpaganB for the community Beyerdynamic DT 770 Pro X preset (#39).
 
 ## [1.5.0] — 2026-11-27
 
