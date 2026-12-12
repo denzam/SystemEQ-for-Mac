@@ -19,6 +19,7 @@ struct LimiterIndicatorView: View {
         case .mild: .yellow
         case .heavy: .red
         }
+        let gainText = "GR " + String(format: "%+.1f", Double(reduction > 0 ? -reduction : 0)) + " " + gainUnit
 
         return VStack(alignment: .leading, spacing: AppSpacing.xxs) {
             HStack(spacing: AppSpacing.sm) {
@@ -28,7 +29,7 @@ struct LimiterIndicatorView: View {
                     .shadow(color: color.opacity(state == .normal ? 0.25 : 0.8), radius: 5)
                 Text("LIMIT")
                     .font(AppTypography.bodySmall)
-                Text(String(format: "GR %+.1f %@", reduction > 0 ? -reduction : 0, gainUnit))
+                Text(verbatim: gainText)
                     .font(AppTypography.mono)
                     .foregroundColor(state == .normal ? .secondary : color)
                 Spacer()
