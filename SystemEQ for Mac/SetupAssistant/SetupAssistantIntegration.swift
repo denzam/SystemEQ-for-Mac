@@ -97,6 +97,7 @@ struct SetupAssistantButton: View {
 
     var body: some View {
         Button(localization.localized(.runSetupAssistant)) {
+            SetupAssistantCoordinator.shared.startSetup()
             showSetup = true
         }
         .sheet(isPresented: $showSetup) {

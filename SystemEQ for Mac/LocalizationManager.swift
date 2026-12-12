@@ -126,6 +126,26 @@ public enum LocalizedString: String, CaseIterable {
     case eqActive
     case eqInactive
     case testToneRequiresEQ
+    case routingStartFailed
+    case selectOutputForRouting
+    case selectOutputBeforeSetup
+    case setupTestToneOutputOnly
+    case setupTestToneBusy
+    case setupTestToneInterrupted
+    case setupStepsCompleted
+    case macOSVersion
+    case noSoundQuestion
+    case distortedAudioQuestion
+    case stillNotWorkingQuestion
+    case setupInstallNext
+    case setupConfigureNext
+    case setupNoAudio
+    case setupError
+    case setupTesting
+    case setupTestIntro
+    case setupNoSoundSolution
+    case setupDistortedSolution
+    case setupStillNotWorkingSolution
     case disableEQ
     case testTone
     case stopTone

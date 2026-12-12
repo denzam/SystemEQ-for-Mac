@@ -6357,3 +6357,113 @@ final class NativeRTMetricsExportAndPersistenceTests: XCTestCase {
         XCTAssertEqual(evaluateWindow(start: baseStart, end: healthyEnd), .accepted(meanExecutionNanos: 5000))
     }
 }
+
+@MainActor
+final class TestToneOwnershipTests: XCTestCase {
+    func testOwnerCannotStopAnotherTestTone() {
+        let engine = CoreAudioEngine()
+        engine.prepareProcessTap(sampleRate: 48000, outputDeviceID: 1, bufferFrames: 128)
+        engine.markProcessTapStarted()
+        defer { engine.stop() }
+
+        let first = UUID()
+        let second = UUID()
+        engine.startTestTone(440, owner: first)
+        XCTAssertTrue(engine.isTestToneActive)
+
+        engine.stopTestTone(owner: second)
+        XCTAssertTrue(engine.isTestToneActive, "A stale timer must not stop another owner's tone")
+
+        engine.stopTestTone(owner: first)
+        XCTAssertFalse(engine.isTestToneActive)
+    }
+
+    func testStartIfIdleRejectsBusyTone() {
+        let engine = CoreAudioEngine()
+        engine.prepareProcessTap(sampleRate: 48000, outputDeviceID: 1, bufferFrames: 128)
+        engine.markProcessTapStarted()
+        defer { engine.stop() }
+
+        let first = UUID()
+        XCTAssertTrue(engine.startTestToneIfIdle(440, owner: first))
+        XCTAssertFalse(engine.startTestToneIfIdle(440, owner: UUID()))
+        XCTAssertNotNil(engine.finishTestTone(owner: first))
+        XCTAssertFalse(engine.isTestToneActive)
+    }
+
+    func testFinishTestToneRejectsReplacedOwner() {
+        let engine = CoreAudioEngine()
+        engine.prepareProcessTap(sampleRate: 48000, outputDeviceID: 1, bufferFrames: 128)
+        engine.markProcessTapStarted()
+        defer { engine.stop() }
+
+        let first = UUID()
+        let second = UUID()
+        XCTAssertTrue(engine.startTestToneIfIdle(440, owner: first))
+        engine.startTestTone(440, owner: second)
+        XCTAssertNil(engine.finishTestTone(owner: first))
+        XCTAssertTrue(engine.isTestToneActive)
+        XCTAssertNotNil(engine.finishTestTone(owner: second))
+        XCTAssertFalse(engine.isTestToneActive)
+    }
+
+    func testEngineStopInvalidatesTestToneSession() {
+        let engine = CoreAudioEngine()
+        engine.prepareProcessTap(sampleRate: 48000, outputDeviceID: 1, bufferFrames: 128)
+        engine.markProcessTapStarted()
+        let owner = UUID()
+        XCTAssertTrue(engine.startTestToneIfIdle(440, owner: owner))
+        engine.stop()
+        XCTAssertNil(engine.finishTestTone(owner: owner))
+        XCTAssertFalse(engine.isTestToneActive)
+    }
+
+    func testOwnerlessStopStillStopsAnyTone() {
+        let engine = CoreAudioEngine()
+        engine.prepareProcessTap(sampleRate: 48000, outputDeviceID: 1, bufferFrames: 128)
+        engine.markProcessTapStarted()
+        defer { engine.stop() }
+
+        engine.startTestTone(440, owner: UUID())
+        XCTAssertTrue(engine.isTestToneActive)
+        engine.stopTestTone()
+        XCTAssertFalse(engine.isTestToneActive)
+    }
+}
+
+@MainActor
+final class AudioOutputSelectionSequenceTests: XCTestCase {
+    func testExplicitPreferredOutputSurvivesTemporaryFallbackAndReturns() {
+        let preferred = AudioDevice(
+            id: 1, name: "Preferred USB", uid: "preferred-uid", isInput: false, isOutput: true
+        )
+        let fallback = AudioDevice(
+            id: 2, name: "Fallback Speakers", uid: "fallback-uid", isInput: false, isOutput: true
+        )
+
+        XCTAssertEqual(AudioOutputSelectionPolicy.preferred(
+            in: [preferred, fallback],
+            preferredUID: preferred.uid,
+            selectedUID: fallback.uid,
+            activeUID: nil
+        ), preferred)
+        XCTAssertEqual(AudioOutputSelectionPolicy.preferred(
+            in: [fallback],
+            preferredUID: preferred.uid,
+            selectedUID: fallback.uid,
+            activeUID: nil
+        ), fallback)
+        XCTAssertEqual(AudioOutputSelectionPolicy.preferred(
+            in: [preferred, fallback],
+            preferredUID: preferred.uid,
+            selectedUID: fallback.uid,
+            activeUID: nil
+        ), preferred)
+        XCTAssertEqual(AudioOutputSelectionPolicy.preferred(
+            in: [preferred, fallback],
+            preferredUID: fallback.uid,
+            selectedUID: preferred.uid,
+            activeUID: nil
+        ), fallback)
+    }
+}

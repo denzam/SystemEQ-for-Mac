@@ -922,6 +922,8 @@ public final class AudioRouter: ObservableObject {
 
     @Published public var statusMessage: String = "Checking devices..."
     @Published public var isRoutingActive: Bool = false
+    @Published private(set) var routingStartFailed = false
+    @Published private(set) var routingSessionID = UUID()
     @Published private(set) var activeBackend: ActiveAudioRoutingBackend = .none
     @Published private(set) var nativeBufferPreference = NativeBufferPreference.load(from: .standard)
     @Published private(set) var nativeBufferApplication: NativeBufferApplication?
@@ -955,6 +957,13 @@ public final class AudioRouter: ObservableObject {
         if backendPreference == .blackHole { return blackHoleDetected }
         if #available(macOS 14.4, *) { return true }
         return backendPreference == .automatic && blackHoleDetected
+    }
+
+    var hasEligibleSelectedOutput: Bool {
+        guard let selectedOutputDevice else { return false }
+        return outputDevices.contains {
+            $0.uid == selectedOutputDevice.uid && $0.canBeProcessedOutput
+        }
     }
 
     /// UID of the real (non-BlackHole) system output, persisted so a crash that
@@ -1248,7 +1257,21 @@ public final class AudioRouter: ObservableObject {
                 self.selectedInputDevice = blackHole
             }
 
-            if self.selectedOutputDevice == nil {
+            if !self.isRoutingOwned {
+                if let reconciled = AudioOutputSelectionPolicy.preferred(
+                    in: self.outputDevices,
+                    preferredUID: self.preferredOutputUID,
+                    selectedUID: self.selectedOutputDevice?.uid,
+                    activeUID: nil
+                ) {
+                    self.selectedOutputDevice = reconciled
+                    if self.preferredOutputUID == nil {
+                        self.preferredOutputUID = reconciled.uid
+                    }
+                } else {
+                    self.selectedOutputDevice = nil
+                }
+            } else if self.selectedOutputDevice == nil {
                 self.selectedOutputDevice = self.findBestPhysicalOutputDevice()
             }
 
@@ -1510,6 +1533,7 @@ public final class AudioRouter: ObservableObject {
         heldVirtualVolume: OutputVolumeState? = nil
     ) -> Bool {
         guard !isTestHost else { return false }
+        let wasRoutingActive = isRoutingActive
         if wakeRecovery.isSuspended {
             guard reason == .request else {
                 DiagnosticEventStore.shared.record(
@@ -1656,7 +1680,8 @@ public final class AudioRouter: ObservableObject {
                     )
                 }
             },
-            onTargetUnavailable: {
+            onTargetUnavailable: { [weak self] in
+                self?.routingStartFailed = true
                 AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
             },
             onRetryResult: { succeeded, _ in
@@ -1671,6 +1696,14 @@ public final class AudioRouter: ObservableObject {
                 "routing.enable.retryScheduled",
                 details: ["backend": "native", "trigger": reason.rawValue]
             )
+        }
+        if started {
+            routingStartFailed = false
+            if !wasRoutingActive || forceRestart { routingSessionID = UUID() }
+        } else if metadataRetry.isPending {
+            routingStartFailed = false
+        } else {
+            routingStartFailed = true
         }
         return started
     }
@@ -2233,6 +2266,8 @@ public final class AudioRouter: ObservableObject {
 
     func disableEQRouting(persistEnabledState: Bool = true) {
         guard !isTestHost else { return }
+        routingStartFailed = false
+        routingSessionID = UUID()
         let hadPendingIntent = metadataRetry.isPending || wakeRecovery.isSuspended
         metadataRetry.cancel()
         if hadPendingIntent {
@@ -3269,6 +3304,7 @@ public final class AudioRouter: ObservableObject {
                 return
             case .cancelRetry:
                 metadataRetry.cancel()
+                routingStartFailed = true
                 AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
                 CoreAudioEngine.shared.restoreDeviceSampleRates()
                 return
@@ -3350,6 +3386,7 @@ public final class AudioRouter: ObservableObject {
                        targetOutputUID: targetUID
                    ) == .cancelRetry {
                     metadataRetry.cancel()
+                    routingStartFailed = true
                     AudioEngine.shared.cancelDeferredEnableWithoutClearingIntent()
                 }
                 CoreAudioEngine.shared.restoreDeviceSampleRates()

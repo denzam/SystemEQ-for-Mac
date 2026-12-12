@@ -626,6 +626,8 @@ public final class CoreAudioEngine: ObservableObject {
     private let diagnosticNativeOutputCallbacks = CoreAudioEngine.makeDiagnosticCounter()
     fileprivate let diagnosticTestToneOutputSeen = CoreAudioEngine.makeDiagnosticCounter()
     fileprivate let diagnosticTestToneDeviceBufferSeen = CoreAudioEngine.makeDiagnosticCounter()
+    /// Main-thread ownership for the UI test tone; the audio callback only sees the atomics.
+    private var testToneOwner: UUID?
     fileprivate let inputPromotionStatusAtomic = CoreAudioEngine.makePromotionStatus()
     fileprivate let outputPromotionStatusAtomic = CoreAudioEngine.makePromotionStatus()
     fileprivate var preparedTimebase = RealtimeThread.prepareTimebase()
@@ -2246,6 +2248,7 @@ public final class CoreAudioEngine: ObservableObject {
             seq_atomic_int32_store_release(testToneEnabledAtomic, 0)
             dlog("🔕 Test tone auto-stopped (engine stopping)", category: .engine)
         }
+        testToneOwner = nil
 
         var stopFailed = false
         if let iu = inputUnit {
@@ -2647,7 +2650,7 @@ public final class CoreAudioEngine: ObservableObject {
         dlog("🎛️ CoreAudioEngine EQ \(enabled ? "enabled" : "bypassed")", category: .engine)
     }
 
-    public func startTestTone(_ freq: Float = 440.0) {
+    public func startTestTone(_ freq: Float = 440.0, owner: UUID? = nil) {
         seq_atomic_int64_store_release(diagnosticTestToneOutputSeen, 0)
         seq_atomic_int64_store_release(diagnosticTestToneDeviceBufferSeen, 0)
         guard isRunning else {
@@ -2655,6 +2658,7 @@ public final class CoreAudioEngine: ObservableObject {
             dlog("   Please enable EQ first", category: .engine)
             return
         }
+        testToneOwner = owner
 
         let previousCommand = UInt64(bitPattern: seq_atomic_int64_load_relaxed(testToneCommandAtomic))
         let resetGeneration = UInt32(truncatingIfNeeded: previousCommand >> 32) &+ 1
@@ -2665,7 +2669,27 @@ public final class CoreAudioEngine: ObservableObject {
         dlog("🔔 Test tone enabled: \(freq) Hz", category: .engine)
     }
 
-    public func stopTestTone() {
+    /// Starts a UI test tone only when no other tone is active.
+    /// Returns false when the engine is stopped or another owner already has a tone.
+    @discardableResult
+    public func startTestToneIfIdle(_ freq: Float = 440.0, owner: UUID) -> Bool {
+        guard seq_atomic_int32_load(testToneEnabledAtomic) == 0 else { return false }
+        startTestTone(freq, owner: owner)
+        return seq_atomic_int32_load(testToneEnabledAtomic) != 0
+    }
+
+    /// Finishes a UI test tone only for the owner that started it.
+    /// Returns nil when the session was replaced, stopped, or invalidated.
+    public func finishTestTone(owner: UUID) -> Bool? {
+        guard testToneOwner == owner else { return nil }
+        let observed = testToneOutputObserved
+        stopTestTone(owner: owner)
+        return observed
+    }
+
+    public func stopTestTone(owner: UUID? = nil) {
+        if let owner, testToneOwner != owner { return }
+        testToneOwner = nil
         seq_atomic_int32_store_release(testToneEnabledAtomic, 0)
         DiagnosticEventStore.shared.record("engine.testTone.stopped", details: [
             "postEQSignalObserved": "\(seq_atomic_int64_load_acquire(diagnosticTestToneOutputSeen) != 0)",

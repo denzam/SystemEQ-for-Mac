@@ -7,6 +7,7 @@
 //
 
 import AppKit
+import AVFoundation
 import Combine
 import CoreAudio
 import SwiftUI
@@ -22,6 +23,8 @@ class SetupAssistantCoordinator: ObservableObject {
     @Published var currentStep: SetupStep = .welcome
     @Published var blackHoleInstalled = false
     @Published var systemOutputConfigured = false
+    @Published var testPassed = false
+    @Published var testPassedSessionID: UUID?
 
     /// Use @MainActor to ensure thread-safe access to shared instance
     @MainActor static let shared = SetupAssistantCoordinator()
@@ -54,19 +57,65 @@ class SetupAssistantCoordinator: ObservableObject {
 
     func startSetup() {
         currentStep = .welcome
+        testPassed = false
+        testPassedSessionID = nil
         isPresented = true
     }
 
+    var canAdvance: Bool {
+        if currentStep == .testAudio {
+            return testPassed && testPassedSessionID == AudioRouter.shared.routingSessionID
+        }
+        if currentStep == .checkBlackHole, !requiresBlackHole {
+            return AudioRouter.shared.hasEligibleSelectedOutput
+        }
+        return true
+    }
+
     func nextStep() {
+        guard canAdvance else { return }
+        if currentStep == .checkBlackHole, !requiresBlackHole {
+            currentStep = .testAudio
+            testPassed = false
+            testPassedSessionID = nil
+            return
+        }
+        if currentStep == .checkBlackHole, requiresBlackHole, blackHoleInstalled {
+            currentStep = .configureOutput
+            return
+        }
         if let nextStep = SetupStep(rawValue: currentStep.rawValue + 1) {
             currentStep = nextStep
+            if currentStep == .testAudio {
+                testPassed = false
+                testPassedSessionID = nil
+            }
         }
     }
 
     func previousStep() {
+        if currentStep == .testAudio, !requiresBlackHole {
+            currentStep = .checkBlackHole
+            testPassed = false
+            testPassedSessionID = nil
+            return
+        }
+        if currentStep == .configureOutput, requiresBlackHole, blackHoleInstalled {
+            currentStep = .checkBlackHole
+            return
+        }
         if let prevStep = SetupStep(rawValue: currentStep.rawValue - 1) {
             currentStep = prevStep
+            if currentStep == .testAudio {
+                testPassed = false
+                testPassedSessionID = nil
+            }
         }
+    }
+
+    var requiresBlackHole: Bool {
+        if #unavailable(macOS 14.4) { return true }
+        return AudioRouter.shared.backendPreference == .blackHole
     }
 
     func checkBlackHoleStatus() async {
@@ -83,6 +132,7 @@ class SetupAssistantCoordinator: ObservableObject {
 
 struct BlackHoleSetupAssistantView: View {
     @StateObject private var coordinator = SetupAssistantCoordinator.shared
+    @ObservedObject private var audioRouter = AudioRouter.shared
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var localization: LocalizationManager
 
@@ -147,6 +197,7 @@ struct BlackHoleSetupAssistantView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(!coordinator.canAdvance)
             }
             .padding()
             .background(Color(nsColor: .controlBackgroundColor))
@@ -215,7 +266,9 @@ struct WelcomeStepView: View {
 
 struct CheckBlackHoleStepView: View {
     @StateObject private var coordinator = SetupAssistantCoordinator.shared
+    @ObservedObject private var audioRouter = AudioRouter.shared
     @State private var isChecking = false
+    @State private var microphoneAuthorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     @ObservedObject private var localization = LocalizationManager.shared
 
     var body: some View {
@@ -224,7 +277,7 @@ struct CheckBlackHoleStepView: View {
                 .font(.title2)
                 .fontWeight(.semibold)
 
-            Text(localization.localized(.systemeqRequiresBlackHole))
+            Text(localization.localized(blackHoleRequirementKey))
                 .foregroundColor(.secondary)
 
             Divider()
@@ -240,14 +293,20 @@ struct CheckBlackHoleStepView: View {
 
                 CheckRow(
                     title: localization.localized(.privacyTitle),
-                    status: .success,
-                    description: localization.localized(.permissionGranted)
+                    status: coordinator.requiresBlackHole
+                        ? (microphoneAuthorized ? .success : .pending)
+                        : .pending,
+                    description: coordinator.requiresBlackHole
+                        ? (microphoneAuthorized
+                            ? localization.localized(.permissionGranted)
+                            : localization.localized(.grantPermission))
+                        : localization.localized(.nativePermissionDesc)
                 )
 
                 CheckRow(
-                    title: "macOS Version",
+                    title: localization.localized(.macOSVersion),
                     status: .success,
-                    description: "macOS 13+ detected"
+                    description: macOSVersionDescription
                 )
             }
             .padding()
@@ -256,27 +315,60 @@ struct CheckBlackHoleStepView: View {
 
             Spacer()
 
-            if !coordinator.blackHoleInstalled {
+            if !coordinator.requiresBlackHole, !audioRouter.hasEligibleSelectedOutput {
+                InfoBox(
+                    icon: "exclamationmark.triangle.fill",
+                    text: localization.localized(.selectOutputBeforeSetup),
+                    color: .orange
+                )
+            } else if !coordinator.requiresBlackHole {
+                InfoBox(
+                    icon: "info.circle.fill",
+                    text: localization.localized(.blackHoleOptionalDesc),
+                    color: .blue
+                )
+            } else if !coordinator.blackHoleInstalled {
                 InfoBox(
                     icon: "exclamationmark.triangle.fill",
                     text: localization.localized(.blackHoleNotInstalledShort) + ". " + localization
-                        .localized(.next) + " to proceed with installation.",
+                        .localized(.setupInstallNext),
                     color: .orange
                 )
             } else {
                 InfoBox(
                     icon: "checkmark.circle.fill",
-                    text: localization.localized(.systemeqReady) + "! " + localization
-                        .localized(.next) + " to configure audio routing.",
+                    text: localization.localized(.installed) + "! " + localization
+                        .localized(.setupConfigureNext),
                     color: .green
                 )
             }
         }
         .onAppear {
+            microphoneAuthorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
             Task { @MainActor in
                 await coordinator.checkBlackHoleStatus()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            microphoneAuthorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+            Task { @MainActor in
+                await coordinator.checkBlackHoleStatus()
+            }
+        }
+        .onChange(of: audioRouter.blackHoleDetected) { _ in
+            Task { @MainActor in
+                await coordinator.checkBlackHoleStatus()
+            }
+        }
+    }
+
+    private var macOSVersionDescription: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "macOS \(version.majorVersion).\(version.minorVersion)"
+    }
+
+    private var blackHoleRequirementKey: LocalizedString {
+        coordinator.requiresBlackHole ? .systemeqRequiresBlackHole : .blackHoleOptionalDesc
     }
 }
 
@@ -509,8 +601,12 @@ struct ConfigureOutputStepView: View {
 
 struct TestAudioStepView: View {
     @StateObject private var coordinator = SetupAssistantCoordinator.shared
+    @ObservedObject private var audioRouter = AudioRouter.shared
     @State private var isTestingAudio = false
     @State private var testResult: TestResult?
+    @State private var testTask: Task<Void, Never>?
+    @State private var activeTestOwner: UUID?
+    @State private var testSessionID: UUID?
     @ObservedObject private var localization = LocalizationManager.shared
 
     enum TestResult {
@@ -525,7 +621,7 @@ struct TestAudioStepView: View {
                 .font(.title2)
                 .fontWeight(.semibold)
 
-            Text(localization.localized(.verifyAudioRouting))
+            Text(localization.localized(.setupTestIntro))
                 .foregroundColor(.secondary)
 
             Divider()
@@ -536,19 +632,19 @@ struct TestAudioStepView: View {
                     case .success:
                         InfoBox(
                             icon: "checkmark.circle.fill",
-                            text: "Audio test successful! You should hear a " + localization.localized(.testTone) + ".",
+                            text: localization.localized(.setupTestToneOutputOnly),
                             color: .green
                         )
                     case .noAudio:
                         InfoBox(
                             icon: "exclamationmark.triangle.fill",
-                            text: "No audio detected. Please check your " + localization.localized(.settings) + ".",
+                            text: localization.localized(.setupNoAudio),
                             color: .orange
                         )
                     case let .error(message):
                         InfoBox(
                             icon: "xmark.circle.fill",
-                            text: "Error: \(message)",
+                            text: String(format: localization.localized(.setupError), message),
                             color: .red
                         )
                     }
@@ -556,7 +652,7 @@ struct TestAudioStepView: View {
 
                 Button(action: runAudioTest) {
                     Label(
-                        isTestingAudio ? "Testing..." : localization.localized(.testTone),
+                        isTestingAudio ? localization.localized(.setupTesting) : localization.localized(.testTone),
                         systemImage: "play.circle.fill"
                     )
                 }
@@ -575,52 +671,99 @@ struct TestAudioStepView: View {
 
                 TroubleshootRow(
                     icon: "speaker.slash.fill",
-                    text: "No sound?",
-                    solution: "Check that SystemEQ is running and EQ is " + localization.localized(.active)
+                    text: localization.localized(.noSoundQuestion),
+                    solution: localization.localized(.setupNoSoundSolution)
                 )
 
                 TroubleshootRow(
                     icon: "exclamationmark.triangle.fill",
-                    text: "Distorted audio?",
-                    solution: "Lower the EQ gains or enable " + localization.localized(.autoPreamp)
+                    text: localization.localized(.distortedAudioQuestion),
+                    solution: localization.localized(.setupDistortedSolution)
                 )
 
                 TroubleshootRow(
                     icon: "arrow.clockwise",
-                    text: "Still not working?",
-                    solution: "Restart SystemEQ and check " + localization.localized(.systemOutput) + " " + localization
-                        .localized(.settings)
+                    text: localization.localized(.stillNotWorkingQuestion),
+                    solution: localization.localized(.setupStillNotWorkingSolution)
                 )
             }
 
             Spacer()
         }
+        .onDisappear { invalidateTest() }
+        .onChange(of: audioRouter.activeBackend) { _ in invalidateTest() }
+        .onChange(of: audioRouter.isRoutingActive) { _ in invalidateTest() }
+        .onChange(of: audioRouter.routingSessionID) { _ in invalidateTest() }
     }
 
     private func runAudioTest() {
-        isTestingAudio = true
+        testTask?.cancel()
+        testTask = nil
+        activeTestOwner = nil
+        isTestingAudio = false
         testResult = nil
+        coordinator.testPassed = false
+        coordinator.testPassedSessionID = nil
 
-        // Start audio engine if not running
-        if !CoreAudioEngine.shared.isRunning {
-            AudioRouter.shared.enableEQRouting()
+        guard AudioRouter.shared.isRoutingActive else {
+            testResult = .error(localization.localized(.testToneRequiresEQ))
+            return
         }
 
-        // Play test tone
-        CoreAudioEngine.shared.startTestTone(440.0)
-
-        // Stop after 2 seconds
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            CoreAudioEngine.shared.stopTestTone()
+        let owner = UUID()
+        activeTestOwner = owner
+        testSessionID = audioRouter.routingSessionID
+        isTestingAudio = true
+        guard CoreAudioEngine.shared.startTestToneIfIdle(440, owner: owner) else {
+            activeTestOwner = nil
             isTestingAudio = false
+            testResult = .error(localization.localized(.setupTestToneBusy))
+            return
+        }
 
-            // Check if audio was detected
-            if CoreAudioEngine.shared.testToneOutputObserved {
+        testTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled, activeTestOwner == owner else { return }
+            guard let sessionID = testSessionID, sessionID == audioRouter.routingSessionID else {
+                _ = CoreAudioEngine.shared.finishTestTone(owner: owner)
+                isTestingAudio = false
+                activeTestOwner = nil
+                testSessionID = nil
+                testResult = .error(localization.localized(.setupTestToneInterrupted))
+                return
+            }
+            guard let observed = CoreAudioEngine.shared.finishTestTone(owner: owner) else {
+                isTestingAudio = false
+                activeTestOwner = nil
+                testSessionID = nil
+                testResult = .error(localization.localized(.setupTestToneInterrupted))
+                return
+            }
+            isTestingAudio = false
+            activeTestOwner = nil
+            testSessionID = nil
+            if observed {
                 testResult = .success
+                coordinator.testPassed = true
+                coordinator.testPassedSessionID = sessionID
             } else {
                 testResult = .noAudio
             }
         }
+    }
+
+    private func invalidateTest() {
+        testTask?.cancel()
+        testTask = nil
+        if let owner = activeTestOwner {
+            CoreAudioEngine.shared.stopTestTone(owner: owner)
+        }
+        activeTestOwner = nil
+        testSessionID = nil
+        isTestingAudio = false
+        testResult = nil
+        coordinator.testPassed = false
+        coordinator.testPassedSessionID = nil
     }
 }
 
@@ -642,7 +785,7 @@ struct CompleteStepView: View {
                 .fontWeight(.bold)
                 .frame(maxWidth: .infinity)
 
-            Text(localization.localized(.systemeqReady))
+            Text(localization.localized(.setupStepsCompleted))
                 .font(.headline)
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity)

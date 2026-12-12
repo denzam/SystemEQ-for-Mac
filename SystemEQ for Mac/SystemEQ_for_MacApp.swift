@@ -95,9 +95,14 @@ enum AppStartup {
         if AudioRouter.shared.blackHoleDetected {
             dlog("\(AppConstants.DeviceNames.blackHole) detected", category: .routing)
             dlog("Routing will enable when you toggle 'Enable EQ'", category: .routing)
+        } else if #available(macOS 14.4, *), AudioRouter.shared.backendPreference != .blackHole {
+            dlog(
+                "\(AppConstants.DeviceNames.blackHole) not detected - Native capture is available",
+                category: .routing
+            )
         } else {
             dlog(
-                "\(AppConstants.DeviceNames.blackHole) not detected - please install for system-wide EQ",
+                "\(AppConstants.DeviceNames.blackHole) not detected - please install for the selected BlackHole backend",
                 level: .warning,
                 category: .routing
             )

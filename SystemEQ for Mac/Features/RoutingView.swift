@@ -89,6 +89,8 @@ struct RoutingView: View {
 
             audioBackendSection
 
+            if audioRouter.routingStartFailed { routingFailureCard }
+
             if nativeVolume.isAvailable { nativeVolumeSection }
 
             // Output Device Selection
@@ -226,6 +228,43 @@ struct RoutingView: View {
         }
     }
 
+    // MARK: - Routing Failure Card
+
+    private var routingFailureCard: some View {
+        VStack(alignment: .center, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.orange)
+                .font(AppTypography.heading1)
+
+            Text(localization.localized(.routingStartFailed))
+                .font(AppTypography.bodySmall)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+
+            HStack(spacing: 12) {
+                Button(localization.localized(.grantPermission)) {
+                    if let url = URL(
+                        string: "x-apple.systempreferences:com.apple.preference.security?Privacy"
+                    ) {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .buttonStyle(.bordered)
+
+                Button(localization.localized(.openSystemSettings)) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.sound") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(AppSpacing.lg)
+        .viceNeonCard(cornerRadius: 12, fallback: Color(NSColor.controlBackgroundColor).opacity(0.6))
+        .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
+    }
+
     // MARK: - BlackHole Status Card
 
     private var blackHoleStatusCard: some View {
@@ -257,7 +296,7 @@ struct RoutingView: View {
             .frame(maxWidth: .infinity, alignment: .center)
 
             if !audioRouter.blackHoleDetected {
-                Text(localization.localized(.blackHoleRequiredForRouting))
+                Text(localization.localized(blackHoleGuidanceKey))
                     .font(AppTypography.bodySmall)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -490,7 +529,15 @@ struct RoutingView: View {
         }
         return audioRouter.blackHoleDetected
             ? localization.localized(.installed)
-            : localization.localized(.blackHoleRequiredForRouting)
+            : localization.localized(blackHoleGuidanceKey)
+    }
+
+    private var blackHoleGuidanceKey: LocalizedString {
+        if !audioRouter.hasEligibleSelectedOutput { return .selectOutputForRouting }
+        if #available(macOS 14.4, *), audioRouter.backendPreference != .blackHole {
+            return .blackHoleOptionalDesc
+        }
+        return .blackHoleRequiredForRouting
     }
 
     // MARK: - Device Selection Card
