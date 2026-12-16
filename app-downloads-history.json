@@ -363,12 +363,12 @@
     },
     {
       "date": "2026-12-16",
-      "total": 5220,
-      "dmg": 4237,
-      "zip": 383,
-      "homebrew": 600,
-      "other": 4566,
-      "total_all_assets": 9786
+      "total": 5256,
+      "dmg": 4256,
+      "zip": 386,
+      "homebrew": 614,
+      "other": 4628,
+      "total_all_assets": 9884
     }
   ]
 }
