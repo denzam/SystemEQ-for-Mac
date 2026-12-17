@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "total": 5256,
-  "dmg": 4256,
-  "zip": 386,
-  "homebrew": 614,
-  "other": 4628,
-  "total_all_assets": 9884,
+  "total": 5303,
+  "dmg": 4289,
+  "zip": 389,
+  "homebrew": 625,
+  "other": 4716,
+  "total_all_assets": 10019,
   "package_assets": 51,
   "releases": 24,
   "homebrew_available": true,
@@ -484,7 +484,7 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0.dmg",
       "category": "dmg",
-      "downloads": 712,
+      "downloads": 713,
       "size": 18239334
     },
     {
@@ -493,7 +493,7 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1-homebrew.dmg",
       "category": "homebrew",
-      "downloads": 83,
+      "downloads": 94,
       "size": 19873356
     },
     {
@@ -502,7 +502,7 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1.zip",
       "category": "zip",
-      "downloads": 56,
+      "downloads": 59,
       "size": 19854762
     },
     {
@@ -511,7 +511,7 @@
       "version": "v1.5.1",
       "name": "appcast.xml",
       "category": "other",
-      "downloads": 472,
+      "downloads": 560,
       "size": 3787
     },
     {
@@ -520,13 +520,20 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1.dmg",
       "category": "dmg",
-      "downloads": 139,
+      "downloads": 171,
       "size": 19873356
     }
   ],
-  "updated_at": "2026-12-16T15:58:45+00:00",
+  "updated_at": "2026-12-17T11:41:08+00:00",
   "history_since": "2026-11-04",
-  "daily_change": null,
+  "daily_change": {
+    "total": 47,
+    "dmg": 33,
+    "zip": 3,
+    "homebrew": 11,
+    "other": 88,
+    "total_all_assets": 135
+  },
   "source": "https://github.com/denzam/SystemEQ-for-Mac/releases",
   "definition": "Official SystemEQ DMG, ZIP and dedicated Homebrew-file downloads, including updates and repeat downloads; not unique users or installations. Historical Homebrew downloads remain in DMG. ZIP includes app updates. Other release attachments are counted separately. GitHub-generated source archives have no exposed download count."
 }
