@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "total": 5303,
-  "dmg": 4289,
-  "zip": 389,
-  "homebrew": 625,
-  "other": 4716,
-  "total_all_assets": 10019,
+  "total": 5354,
+  "dmg": 4321,
+  "zip": 398,
+  "homebrew": 635,
+  "other": 4844,
+  "total_all_assets": 10198,
   "package_assets": 51,
   "releases": 24,
   "homebrew_available": true,
@@ -466,7 +466,7 @@
       "version": "v1.5.0",
       "name": "SystemEQ-v1.5.0.zip",
       "category": "zip",
-      "downloads": 102,
+      "downloads": 103,
       "size": 18240147
     },
     {
@@ -493,7 +493,7 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1-homebrew.dmg",
       "category": "homebrew",
-      "downloads": 94,
+      "downloads": 104,
       "size": 19873356
     },
     {
@@ -502,7 +502,7 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1.zip",
       "category": "zip",
-      "downloads": 59,
+      "downloads": 67,
       "size": 19854762
     },
     {
@@ -511,7 +511,7 @@
       "version": "v1.5.1",
       "name": "appcast.xml",
       "category": "other",
-      "downloads": 560,
+      "downloads": 688,
       "size": 3787
     },
     {
@@ -520,19 +520,19 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1.dmg",
       "category": "dmg",
-      "downloads": 171,
+      "downloads": 203,
       "size": 19873356
     }
   ],
-  "updated_at": "2026-12-17T11:41:08+00:00",
+  "updated_at": "2026-12-18T11:19:32+00:00",
   "history_since": "2026-11-04",
   "daily_change": {
-    "total": 47,
-    "dmg": 33,
-    "zip": 3,
-    "homebrew": 11,
-    "other": 88,
-    "total_all_assets": 135
+    "total": 51,
+    "dmg": 32,
+    "zip": 9,
+    "homebrew": 10,
+    "other": 128,
+    "total_all_assets": 179
   },
   "source": "https://github.com/denzam/SystemEQ-for-Mac/releases",
   "definition": "Official SystemEQ DMG, ZIP and dedicated Homebrew-file downloads, including updates and repeat downloads; not unique users or installations. Historical Homebrew downloads remain in DMG. ZIP includes app updates. Other release attachments are counted separately. GitHub-generated source archives have no exposed download count."
