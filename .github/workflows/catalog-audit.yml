@@ -1,0 +1,63 @@
+name: Catalog Database Audit
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  audit:
+    name: Catalog Database Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify catalog audit tests
+        run: python3 Scripts/test_catalog_audit.py -v
+
+      - name: Resolve exact SHAs and audit catalog
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin \
+            +refs/heads/main:refs/remotes/origin/main \
+            "+refs/pull/$PR_NUMBER/head:refs/remotes/origin/pr-head"
+          FETCHED_HEAD_SHA=$(git rev-parse refs/remotes/origin/pr-head)
+          TARGET_SHA=$(git rev-parse refs/remotes/origin/main)
+          if [ "$FETCHED_HEAD_SHA" != "$EVENT_HEAD_SHA" ]; then
+            echo "PR head moved since the triggering event: event=$EVENT_HEAD_SHA fetched=$FETCHED_HEAD_SHA; rerun the check." >&2
+            exit 1
+          fi
+          if ! [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid target SHA: $TARGET_SHA" >&2
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/catalog-audit"
+          mkdir -p "$WORK"
+          python3 Scripts/catalog_audit_git.py \
+            --repo . \
+            --head "$EVENT_HEAD_SHA" \
+            --target "$TARGET_SHA" \
+            --output-dir "$WORK/snapshots"
+          REPORT="$WORK/report.md"
+          set +e
+          python3 Scripts/catalog_audit.py \
+            --diff-base "$WORK/snapshots/diff-base.db" \
+            --head "$WORK/snapshots/head.db" \
+            --gate-base "$WORK/snapshots/gate-base.db" \
+            --gate-merged "$WORK/snapshots/gate-merged.db" \
+            --report "$REPORT"
+          STATUS=$?
+          set -e
+          if [ -f "$REPORT" ]; then
+            cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$STATUS"
