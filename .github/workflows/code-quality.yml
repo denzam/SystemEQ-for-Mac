@@ -156,6 +156,9 @@ jobs:
       - name: Verify database generators
         run: python3 Scripts/test_eq_database_builder.py -v
 
+      - name: Verify catalog audit
+        run: python3 Scripts/test_catalog_audit.py -v
+
       - name: Verify Unique Database Resource
         run: |
           count=$(find . -name "EQDatabase.db" -not -path "./DerivedData/*" -not -path "./build/*" -not -path "./LocalArtifacts/*" | wc -l | tr -d ' ')
