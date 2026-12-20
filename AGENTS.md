@@ -31,6 +31,9 @@ xcodebuild test -project "SystemEQ for Mac.xcodeproj" -scheme "SystemEQ for Mac"
 | `Audio/PeakMeter.swift` | Рівні pre/post-EQ, тротлінг публікацій в UI |
 | `Data/EQDatabase.swift` | SQLite-клієнт, FTS5-пошук пресетів |
 | `Data/AutoEQModels.swift` | `EQPreset`, `ParametricBand`, `FilterType` |
+| `Scripts/catalog_audit.py` | Read-only SQL-аудит EQ-каталогу, семантичний diff і звіт (`--check` без записів) |
+| `Scripts/catalog_audit_git.py` | Точні merge-base/head і target-tip/merge-tree snapshots для PR/gate аудиту |
+| `Scripts/test_catalog_audit.py` | Тести аудиту, Git helper і workflow; входять у Code Quality/`verify_tooling` |
 | `AutoEQ/EQConverter.swift` | Утиліта конвертації AutoEQ-пресетів (тестований backlog, не підключений до UI) |
 | `ProjectMHelper/IPCServer.swift` | Серверна частина IPC helper-процесу |
 | `Visualizer/ProjectM/ProjectMHelperClient.swift` | Клієнт IPC з боку застосунку |
@@ -95,6 +98,7 @@ xcodebuild test -project "SystemEQ for Mac.xcodeproj" -scheme "SystemEQ for Mac"
 
 - `SystemEQ for Mac/Resources/EQDatabase.db` — **єдина** копія в таргеті. Друга копія в іншому шляху = duplicate resource, CI падає.
 - Оновлюється scheduled-workflow'ом (щомісячний PR від бота) — не редагувати вручну.
+- **Обов'язковий аудит каталогу:** `.github/workflows/update-eq-database.yml` запускає `Scripts/catalog_audit.py` до створення/оновлення PR і повторно перевіряє фактичний head та актуальний `main` перед публікацією check-run; `.github/workflows/catalog-audit.yml` (job/check `Catalog Database Audit`, без `paths:`-фільтрів) перевіряє PR. Гілка `main` захищена required check `Catalog Database Audit` (strict, enforce admins) — PR із fail не мерджиться. Локально: `python3 Scripts/test_catalog_audit.py -v`; read-only перевірка БД — `python3 Scripts/catalog_audit.py --check --diff-base ... --head ... --gate-base ... --gate-merged ...`. Не обходити аудит і не мерджити бот-PR вручну в обхід check.
 - Відкривати read-only; text-колонки можуть бути NULL; пунктуацію в FTS5-запитах екранувати.
 - 18.8 MB blob бази в git-історії — відомо, не чистити (потребує переписування публічної історії).
 
