@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
-  "total": 5541,
-  "dmg": 4444,
-  "zip": 414,
-  "homebrew": 683,
-  "other": 5294,
-  "total_all_assets": 10835,
+  "total": 5592,
+  "dmg": 4486,
+  "zip": 418,
+  "homebrew": 688,
+  "other": 5426,
+  "total_all_assets": 11018,
   "package_assets": 51,
   "releases": 24,
   "homebrew_available": true,
@@ -493,7 +493,7 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1-homebrew.dmg",
       "category": "homebrew",
-      "downloads": 152,
+      "downloads": 157,
       "size": 19873356
     },
     {
@@ -502,7 +502,7 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1.zip",
       "category": "zip",
-      "downloads": 83,
+      "downloads": 87,
       "size": 19854762
     },
     {
@@ -511,7 +511,7 @@
       "version": "v1.5.1",
       "name": "appcast.xml",
       "category": "other",
-      "downloads": 1138,
+      "downloads": 1270,
       "size": 3787
     },
     {
@@ -520,19 +520,19 @@
       "version": "v1.5.1",
       "name": "SystemEQ-v1.5.1.dmg",
       "category": "dmg",
-      "downloads": 322,
+      "downloads": 364,
       "size": 19873356
     }
   ],
-  "updated_at": "2026-12-22T12:42:21+00:00",
+  "updated_at": "2026-12-23T12:19:21+00:00",
   "history_since": "2026-11-04",
   "daily_change": {
-    "total": 57,
-    "dmg": 36,
-    "zip": 5,
-    "homebrew": 16,
-    "other": 121,
-    "total_all_assets": 178
+    "total": 51,
+    "dmg": 42,
+    "zip": 4,
+    "homebrew": 5,
+    "other": 132,
+    "total_all_assets": 183
   },
   "source": "https://github.com/denzam/SystemEQ-for-Mac/releases",
   "definition": "Official SystemEQ DMG, ZIP and dedicated Homebrew-file downloads, including updates and repeat downloads; not unique users or installations. Historical Homebrew downloads remain in DMG. ZIP includes app updates. Other release attachments are counted separately. GitHub-generated source archives have no exposed download count."
