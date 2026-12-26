@@ -340,6 +340,12 @@ Found something? See [SECURITY.md](SECURITY.md) for how to report it.
 
 ## 🤝 Contributing
 
+Contributions are welcome — bug reports, documentation, translations, community
+EQ presets and focused code changes. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+before you start. For a larger change or a new feature, open an issue or a
+[GitHub Discussion](https://github.com/denzam/SystemEQ-for-Mac/discussions)
+first so the scope can be agreed before you write code.
+
 1. Fork the project
 2. Enable the pre-commit hook once per clone:
    ```bash
@@ -350,7 +356,10 @@ Found something? See [SECURITY.md](SECURITY.md) for how to report it.
 3. Create your feature branch (`git checkout -b feature/AmazingFeature`)
 4. Commit your changes (`git commit -m 'Add AmazingFeature'`)
 5. Push to the branch (`git push origin feature/AmazingFeature`)
-6. Open a Pull Request
+6. Open a Pull Request against `main` and describe what changed and how you
+   tested it. The maintainer reviews each PR; write access, merge decisions and
+   releases stay with the maintainer, and reviews happen on a best-effort basis
+   without a guaranteed timeframe.
 
 ## 📄 License
 
@@ -365,7 +374,14 @@ source-code and license obligations.
 Third-party components and their licenses are listed in
 [THIRDPARTY.md](THIRDPARTY.md).
 
-## 🙏 Credits
+## 🙏 Contributors & Acknowledgements
+
+Thank you to the people who reported, investigated and shared work with SystemEQ:
+
+- **Daniel Gális** ([@mstcgalis](https://github.com/mstcgalis)) — reported, investigated and fixed the multichannel Resonance Finder sweep and test-tone crash ([#37](https://github.com/denzam/SystemEQ-for-Mac/pull/37)).
+- **Alpagan Barut** ([@AlpaganB](https://github.com/AlpaganB)) — community EQ preset support, the Beyerdynamic DT 770 Pro X (2025, 48 Ω) preset, contributor documentation and CI coverage for multiple community presets ([#39](https://github.com/denzam/SystemEQ-for-Mac/pull/39), [#40](https://github.com/denzam/SystemEQ-for-Mac/pull/40)).
+
+### Project credits
 
 - [AutoEQ](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen — EQ preset database
 - [BlackHole](https://github.com/ExistentialAudio/BlackHole) by Existential Audio — Virtual audio driver
@@ -381,7 +397,8 @@ Also thanks to **Michel**, **Renato**, **David** and **Alberto** for their suppo
 ## 📧 Contact
 
 - **GitHub**: [@denzam](https://github.com/denzam)
-- **Issues / Questions**: [GitHub Issues](https://github.com/denzam/SystemEQ-for-Mac/issues)
+- **Issues / Bug reports**: [GitHub Issues](https://github.com/denzam/SystemEQ-for-Mac/issues)
+- **Questions / Ideas**: [GitHub Discussions](https://github.com/denzam/SystemEQ-for-Mac/discussions)
 
 ---
 
