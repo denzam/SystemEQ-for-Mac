@@ -28,12 +28,16 @@
     --bg-card-hover: #1a1a1f;
     --border: rgba(255,255,255,0.08);
     --border-strong: rgba(255,255,255,0.14);
+    --surface: rgba(255,255,255,0.06);
+    --surface-hover: rgba(255,255,255,0.1);
     --text: #f5f5f7;
     --text-dim: #a1a1a6;
-    --text-mute: #6e6e73;
+    --text-mute: #98989d;
     --accent: #0a84ff;
     --accent-hover: #409cff;
     --accent-glow: rgba(10, 132, 255, 0.4);
+    --num-grad-start: #005bb5;
+    --num-grad-end: #4a48c4;
     --yellow: #f5c518;
     --purple: #5e5ce6;
     --green: #30d158;
@@ -68,6 +72,12 @@
   a { color: inherit; text-decoration: none; }
   img, video { max-width: 100%; display: block; }
   button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
 
   .container { max-width: var(--max); margin: 0 auto; padding: 0 clamp(20px, 4vw, 40px); }
 
@@ -124,23 +134,15 @@
     opacity: 0.35;
     background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.06 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
   }
-  .cursor-glow {
-    position: fixed;
-    top: 0; left: 0;
-    width: 340px; height: 340px;
-    pointer-events: none;
+  .bg-eq {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
     z-index: -1;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(10,132,255,0.24) 0%, rgba(245,197,24,0.1) 40%, transparent 70%);
-    transform: translate(-50%, -50%) translate3d(0, 0, 0);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    will-change: transform, opacity;
-    mix-blend-mode: screen;
+    pointer-events: none;
+    display: block;
   }
-  .cursor-glow.visible { opacity: 1; }
   @media (pointer: coarse), (prefers-reduced-motion: reduce) {
-    .cursor-glow { display: none; }
+    .bg-eq { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .bg-mesh .blob { animation: none; }
@@ -185,8 +187,7 @@
     width: 8px; height: 8px;
     background: var(--accent);
     border-radius: 50%;
-    box-shadow: 0 0 12px var(--accent-glow);
-    animation: pulse 2s ease-in-out infinite;
+    box-shadow: 0 0 8px rgba(10,132,255,0.28);
     flex-shrink: 0;
   }
   @keyframes pulse {
@@ -243,6 +244,7 @@
     transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 0.61, 0.36, 1);
   }
   .lang-switch.open .lang-menu { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+  .lang-menu[hidden] { display: none; }
   .lang-menu button {
     display: flex; align-items: center; gap: 10px; width: 100%;
     background: none; border: none; cursor: pointer;
@@ -256,13 +258,29 @@
   .lang-menu button .check { margin-left: auto; color: var(--accent); opacity: 0; }
   .lang-menu button.active .check { opacity: 1; }
 
-  @media (max-width: 860px) {
+  @media (max-width: 1000px) {
     .nav-links { display: none; }
+  }
+  @media (min-width: 1001px) and (max-width: 1060px) {
+    .nav-links { gap: 20px; }
   }
   @media (max-width: 480px) {
     .nav-inner { gap: 10px; }
     .brand { font-size: 14px; }
     .nav-cta { display: none; }
+    .nav-star { padding: 7px 9px; gap: 0; }
+    .nav-star .star-label, .nav-star .star-count { display: none; }
+    .nav-star svg { width: 16px; height: 16px; }
+  }
+  @media (min-width: 481px) and (max-width: 560px) {
+    .nav-star { padding: 7px 9px; gap: 0; }
+    .nav-star .star-label, .nav-star .star-count { display: none; }
+    .nav-star svg { width: 16px; height: 16px; }
+  }
+  @media (max-width: 340px) {
+    .nav-inner { gap: 8px; }
+    .brand { font-size: 13px; }
+    .lang-btn { padding: 7px 10px; }
   }
 
   /* === Hero === */
@@ -295,17 +313,9 @@
     letter-spacing: -0.04em;
     line-height: 1;
     margin-bottom: 24px;
-    background: linear-gradient(180deg, #ffffff 0%, #a1a1a6 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--text);
   }
-  .hero-title .accent {
-    background: linear-gradient(135deg, #0a84ff 0%, #5e5ce6 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
+  .hero-title .accent { color: #5aa9ff; }
   .hero-sub {
     font-size: clamp(16px, 2.2vw, 21px);
     color: var(--text-dim);
@@ -317,6 +327,7 @@
     display: flex; gap: 12px; justify-content: center;
     flex-wrap: wrap; margin-bottom: 48px;
   }
+  .hero-trust { flex-basis: 100%; margin-top: -4px; font-size: 13px; color: var(--text-dim); line-height: 1.45; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     padding: 14px 26px;
@@ -324,15 +335,15 @@
     font-size: 15px;
     font-weight: 600;
     border: 1px solid transparent;
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease;
+    transition: transform 0.2s cubic-bezier(0.22, 0.61, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
     text-align: center;
     min-height: 48px;
   }
   .btn-primary {
-    background: var(--accent); color: white;
-    box-shadow: 0 8px 32px var(--accent-glow);
+    background: #0066cc; color: white;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.28);
   }
-  .btn-primary:hover { background: var(--accent-hover); transform: translateY(-2px) scale(1.02); }
+  .btn-primary:hover { background: #0a6ed1; transform: translateY(-2px) scale(1.02); }
   .btn-ghost {
     background: rgba(255,255,255,0.06);
     color: var(--text);
@@ -371,6 +382,7 @@
 
   /* === Sections === */
   section { padding: clamp(36px, 5vh, 64px) 0; position: relative; }
+  section[id] { scroll-margin-top: calc(72px + var(--safe-top)); }
   .section-label {
     text-align: center; font-size: 12px;
     color: var(--accent); font-weight: 600;
@@ -384,10 +396,7 @@
     line-height: 1.05;
     text-align: center;
     margin-bottom: 14px;
-    background: linear-gradient(180deg, #ffffff 0%, #c7c7cc 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--text);
   }
   .section-sub {
     color: var(--text-dim);
@@ -497,31 +506,37 @@
     background: linear-gradient(180deg, var(--bg-card) 0%, rgba(19,19,22,0.5) 100%);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 28px;
+    padding: 26px;
     transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease;
     position: relative;
     overflow: hidden;
   }
-  .feature::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at var(--mx,50%) var(--my,0%), rgba(10,132,255,0.14), transparent 50%);
-    opacity: 0;
-    transition: opacity 0.4s ease;
-    pointer-events: none;
-  }
   .feature.in:hover { transform: translateY(-4px); border-color: var(--border-strong); }
-  .feature:hover::before { opacity: 1; }
   .feature-icon {
-    width: 48px; height: 48px;
-    background: linear-gradient(135deg, var(--accent), var(--purple));
-    border-radius: 12px;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 24px;
-    margin-bottom: 18px;
-    box-shadow: 0 8px 24px rgba(10,132,255,0.25);
+    display: inline-flex;
+    align-items: center; justify-content: center;
+    width: 24px; height: 24px;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 10px;
   }
+  .feature-icon svg { width: 24px; height: 24px; display: block; }
+  .features-more {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 14px 28px;
+    margin-top: 16px;
+    padding: 22px 26px;
+    background: linear-gradient(180deg, var(--bg-card) 0%, rgba(19,19,22,0.5) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .features-more li { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+  .features-more .feature-icon { margin: 2px 0 0; flex-shrink: 0; width: 20px; height: 20px; }
+  .features-more .feature-icon svg { width: 20px; height: 20px; }
+  .features-more h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; letter-spacing: -0.01em; }
+  .features-more p { color: var(--text-dim); font-size: 13px; line-height: 1.5; }
   .feature h3 {
     font-size: 18px; font-weight: 600;
     letter-spacing: -0.01em;
@@ -562,13 +577,13 @@
   .step-num {
     display: inline-flex; align-items: center; justify-content: center;
     width: 32px; height: 32px;
-    background: linear-gradient(135deg, var(--accent), var(--purple));
+    background: linear-gradient(135deg, var(--num-grad-start), var(--num-grad-end));
     color: white;
     border-radius: 50%;
     font-size: 13px; font-weight: 700;
     margin-bottom: 14px;
   }
-  .step h4 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .step h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
   .step p { color: var(--text-dim); font-size: 13px; line-height: 1.5; }
   .flow-diagram {
     margin-top: 24px;
@@ -587,12 +602,17 @@
   .flow-diagram .arrow { color: var(--text-mute); margin: 0 8px; }
 
   .gallery-carousel { background: linear-gradient(180deg, var(--bg-card) 0%, rgba(19,19,22,0.5) 100%); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(14px, 2vw, 24px); }
-  .gallery-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
+  .gallery-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 6px 6px 8px; margin: -6px -6px 0; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+  .gallery-tabs[data-fade-left="true"] { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%); }
+  .gallery-tabs[data-fade-right="true"] { -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%); }
+  .gallery-tabs[data-fade-left="true"][data-fade-right="true"] { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
   .gallery-tab, .carousel-control { appearance: none; border: 1px solid var(--border); border-radius: 999px; background: rgba(255,255,255,0.04); color: var(--text-dim); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; min-height: 38px; padding: 8px 14px; transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease; white-space: nowrap; }
   .gallery-tab:hover, .gallery-tab[aria-selected="true"], .carousel-control:hover:not(:disabled) { background: rgba(0,122,255,0.16); border-color: rgba(0,122,255,0.62); color: var(--text); }
   .gallery-tab:focus-visible, .carousel-control:focus-visible, .carousel-slide:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .carousel-frame { align-items: center; display: grid; gap: 12px; grid-template-columns: auto minmax(0, 1fr) auto; margin-top: 12px; }
+  .carousel-frame.single { grid-template-columns: minmax(0, 1fr); }
   .carousel-control { align-items: center; display: inline-flex; font-size: 24px; justify-content: center; padding: 0; width: 42px; }
+  .carousel-control[hidden] { display: none; }
   .carousel-control:disabled { cursor: default; opacity: 0.38; }
   .carousel-slide {
     background: var(--bg-card);
@@ -617,6 +637,7 @@
     width: 100%;
     display: block;
   }
+  .carousel-slide img { height: auto; }
   .shot-label {
     padding: 14px 18px;
     font-size: 13px;
@@ -682,6 +703,11 @@
   .lightbox-close:hover { background: rgba(255,255,255,0.2); }
 
   /* === Install === */
+  #install .section-sub { margin-bottom: 18px; }
+  .install-jump { text-align: center; margin: 0 auto 28px; font-size: 14px; font-weight: 600; }
+  .install-jump a { display: inline-block; color: var(--accent); text-decoration: underline; text-underline-offset: 0.18em; padding: 8px 6px; }
+  .install-jump a:hover { color: var(--accent-hover); }
+  #homebrew { scroll-margin-top: calc(76px + var(--safe-top)); }
   .install-grid { display: grid; gap: 14px; }
   .install-step {
     background: linear-gradient(180deg, var(--bg-card) 0%, rgba(19,19,22,0.5) 100%);
@@ -695,14 +721,14 @@
   .install-step .num {
     flex-shrink: 0;
     width: 36px; height: 36px;
-    background: linear-gradient(135deg, var(--accent), var(--purple));
+    background: linear-gradient(135deg, var(--num-grad-start), var(--num-grad-end));
     color: white;
     border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     font-weight: 700; font-size: 14px;
   }
   .install-step .body { flex: 1; min-width: 0; }
-  .install-step h4 {
+  .install-step h3 {
     font-size: 17px; font-weight: 600;
     margin-bottom: 6px;
     letter-spacing: -0.01em;
@@ -753,15 +779,18 @@
     background: rgba(255,255,255,0.06);
     border: 1px solid var(--border);
     color: var(--text-dim);
-    padding: 5px 10px;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 500;
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 44px;
     transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   }
   .codeblock .copy-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); border-color: var(--border-strong); }
+  .codeblock .copy-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .codeblock .copy-btn.copied { color: var(--green); border-color: rgba(48,209,88,0.4); background: rgba(48,209,88,0.1); }
-  .codeblock pre { padding-right: 84px; }
+  .codeblock .copy-btn.failed { color: var(--orange); border-color: rgba(255,159,10,0.4); background: rgba(255,159,10,0.1); }
+  .codeblock pre { padding-top: 58px; }
 
   /* === GitHub stars + version badge === */
   .nav-star {
@@ -777,23 +806,25 @@
   .nav-star:hover { border-color: var(--border-strong); background: rgba(255,255,255,0.08); }
   .nav-star svg { width: 15px; height: 15px; color: var(--text); }
   .nav-star .star-label { letter-spacing: -0.01em; }
-  .nav-star .star-count { font-variant-numeric: tabular-nums; color: var(--text-mute); font-weight: 500; }
+  .nav-star .star-count { font-variant-numeric: tabular-nums; color: var(--text-dim); font-weight: 500; }
   .nav-star .star-count::before { content: "("; }
   .nav-star .star-count::after { content: ")"; }
   .nav-star .star-count:empty { display: none; }
   .nav-star[hidden] { display: none; }
   .hero-version {
-    font-size: 13px; color: var(--text-mute);
+    font-size: 13px; color: var(--text);
     margin-top: 14px; font-variant-numeric: tabular-nums;
   }
   .hero-version[hidden] { display: none; }
-  .hero-version strong { color: var(--text-dim); font-weight: 600; }
+  .hero-version strong { color: var(--text); font-weight: 600; }
   .download-stats { max-width: 780px; margin: 14px auto 0; line-height: 1.6; color: var(--text-dim); scroll-margin-top: calc(90px + var(--safe-top)); }
   .download-stats strong { color: var(--text); font-size: 20px; font-weight: 700; }
   .download-stats p { margin: 6px 0; }
   .download-breakdown { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 20px; color: var(--text-dim); font-size: 14px; }
   .download-stats details { margin-top: 10px; text-align: left; }
   .download-stats summary { cursor: pointer; text-align: center; }
+  .download-details > summary { color: var(--text-dim); font-size: 13px; padding: 4px 0; }
+  .download-details[open] > summary { margin-bottom: 6px; }
   .download-table-wrap { overflow-x: auto; margin-top: 8px; }
   .download-stats table { width: 100%; border-collapse: collapse; text-align: left; }
   .download-stats th, .download-stats td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
@@ -855,7 +886,7 @@
     background: var(--bg); border: 2px solid var(--accent);
   }
   .cl-ver { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; flex-wrap: wrap; }
-  .cl-ver h4 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .cl-ver h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
   .cl-ver .cl-date { font-size: 12px; color: var(--text-mute); font-variant-numeric: tabular-nums; }
   .cl-item p { color: var(--text-dim); font-size: 14px; line-height: 1.55; }
   .changelog-toggle-wrap {
@@ -880,7 +911,7 @@
   .changelog-toggle:hover {
     background: var(--surface-hover);
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--text);
   }
   .changelog-arrow {
     display: inline-flex;
@@ -930,8 +961,10 @@
     display: block;
     filter: drop-shadow(0 4px 16px rgba(10,132,255,0.3));
   }
-  .support-card h4 { font-size: 17px; font-weight: 600; margin-bottom: 6px; letter-spacing: -0.01em; }
+  .support-card h3 { font-size: 17px; font-weight: 600; margin-bottom: 6px; letter-spacing: -0.01em; }
   .support-card p { color: var(--text-dim); font-size: 13px; margin-bottom: 18px; }
+  .support-card .btn { padding: 8px 18px; font-size: 13px; min-height: 44px; }
+  .install-step .btn { min-height: 44px; }
 
   /* === Footer === */
   footer {
@@ -983,9 +1016,12 @@
 
     .features { gap: 10px; }
     .feature { padding: 18px; }
-    .feature-icon { width: 40px; height: 40px; font-size: 20px; margin-bottom: 12px; }
+    .feature-icon { margin-bottom: 8px; }
     .feature h3 { font-size: 16px; }
     .feature p { font-size: 13px; }
+    .features-more { margin-top: 10px; padding: 16px 18px; gap: 12px; }
+    .features-more h3 { font-size: 14px; }
+    .features-more p { font-size: 13px; }
 
     .flow-card { padding: 20px; border-radius: 18px; }
     .steps { gap: 10px; }
@@ -995,13 +1031,14 @@
 
     .gallery-carousel { padding: 12px; }
     .carousel-frame { gap: 8px; grid-template-columns: 38px minmax(0, 1fr) 38px; }
+    .carousel-frame.single { grid-template-columns: minmax(0, 1fr); }
     .carousel-control { min-height: 38px; width: 38px; }
     .shot-label { padding: 10px 14px; font-size: 12px; }
 
     .install-grid { gap: 10px; }
     .install-step { padding: 18px; gap: 12px; }
     .install-step .num { width: 30px; height: 30px; font-size: 13px; }
-    .install-step h4 { font-size: 16px; margin-bottom: 4px; }
+    .install-step h3 { font-size: 16px; margin-bottom: 4px; }
     .install-step p { font-size: 13px; }
     pre { padding: 12px 14px; margin-top: 10px; white-space: pre-wrap; word-break: break-all; }
     .note { padding: 14px 16px; margin-top: 18px; font-size: 13px; margin-bottom: 8px; }
@@ -1009,11 +1046,13 @@
     .support-grid { gap: 10px; }
     .support-card { padding: 22px 18px; }
     .support-card .emoji { font-size: 30px; margin-bottom: 10px; }
-    .support-card h4 { font-size: 16px; }
+    .support-card h3 { font-size: 16px; }
     .support-card p { margin-bottom: 12px; }
 
-    .codeblock .copy-btn { top: 6px; right: 6px; padding: 4px 9px; font-size: 11px; }
-    .codeblock pre { padding-right: 14px; padding-top: 38px; }
+    .codeblock .copy-btn { top: 6px; right: 6px; padding: 9px 12px; font-size: 13px; min-height: 44px; }
+    .codeblock pre { padding-right: 14px; padding-top: 58px; }
+    #install .section-sub { margin-bottom: 14px; }
+    .install-jump { margin-bottom: 20px; font-size: 13px; }
 
     .hero-version { margin-top: 12px; font-size: 12px; }
 
@@ -1025,7 +1064,7 @@
     .changelog { padding-left: 22px; }
     .cl-item { padding-bottom: 20px; }
     .cl-item::before { left: -21px; width: 10px; height: 10px; }
-    .cl-ver h4 { font-size: 15px; }
+    .cl-ver h3 { font-size: 15px; }
     .cl-item p { font-size: 13px; }
     .changelog-toggle-wrap { margin: 8px 0 20px -22px; }
     .changelog-toggle { font-size: 12px; padding: 7px 15px; }
@@ -1035,6 +1074,35 @@
     footer .links { gap: 16px; margin-bottom: 12px; }
     footer .links a { padding: 4px 0; font-size: 12px; }
   }
+
+  /* === Touch targets (coarse pointers) === */
+  @media (pointer: coarse) {
+    .lang-btn { min-height: 44px; }
+    .lang-menu button { min-height: 44px; }
+    .nav-star { min-height: 44px; min-width: 44px; justify-content: center; }
+    .nav-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+    .changelog-toggle { min-height: 44px; }
+    .support-card .btn { min-height: 44px; }
+    .install-step .btn { min-height: 44px; }
+    .gallery-tab { min-height: 44px; }
+    .carousel-control { min-height: 44px; width: 44px; }
+    .carousel-frame { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+    .carousel-frame.single { grid-template-columns: minmax(0, 1fr); }
+    .install-jump a { min-height: 44px; display: inline-flex; align-items: center; }
+    .changelog-link { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+    .download-stats summary { min-height: 44px; padding: 12px 0; }
+    .install-step p a, .faq-a-inner a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    footer .links a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+    footer .credit a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+    .lightbox-close { width: 44px; height: 44px; }
+  }
+  @media (pointer: coarse) and (min-width: 481px) {
+    .nav-cta { display: inline-flex; align-items: center; min-height: 44px; }
+  }
+  @media (pointer: coarse) and (min-width: 1001px) and (max-width: 1060px) {
+    .nav-links { gap: 14px; }
+  }
+  .faq-q:focus-visible { outline-offset: -3px; }
 </style>
 <link rel="canonical" href="https://denzam.github.io/SystemEQ-for-Mac/" />
 <script type="application/ld+json">
@@ -1071,8 +1139,8 @@
   <div class="blob b2"></div>
   <div class="blob b3"></div>
 </div>
+<canvas class="bg-eq" id="eqWaves" width="0" height="0" aria-hidden="true"></canvas>
 <div class="bg-grain" aria-hidden="true"></div>
-<div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
 <nav>
   <div class="container nav-inner">
@@ -1093,12 +1161,12 @@
       <span class="star-count" id="navStarCount"></span>
     </a>
     <div class="lang-switch" id="langSwitch">
-      <button class="lang-btn" id="langBtn" aria-haspopup="true" aria-expanded="false" aria-label="Select language">
+      <button class="lang-btn" id="langBtn" aria-haspopup="true" aria-expanded="false" aria-controls="langMenu" aria-label="Select language">
         <span class="flag" id="langFlag">🇬🇧</span>
         <span id="langLabel">EN</span>
         <svg class="chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <div class="lang-menu" role="menu">
+      <div class="lang-menu" id="langMenu" role="menu" hidden>
         <button type="button" role="menuitem" data-lang="en"><span class="flag">🇬🇧</span> English <span class="check">✓</span></button>
         <button type="button" role="menuitem" data-lang="it"><span class="flag">🇮🇹</span> Italiano <span class="check">✓</span></button>
         <button type="button" role="menuitem" data-lang="uk"><span class="flag">🇺🇦</span> Українська <span class="check">✓</span></button>
@@ -1116,19 +1184,23 @@
     <div class="cta-group reveal reveal-delay-3">
       <a class="btn btn-primary" href="https://github.com/denzam/SystemEQ-for-Mac/releases/download/v1.5.1/SystemEQ-v1.5.1.dmg" data-download-dmg data-i18n="hero.ctaDownload">Download DMG</a>
       <a class="btn btn-ghost" href="#install" data-i18n="hero.ctaInstall">Installation guide</a>
+      <p class="hero-trust" data-i18n="hero.trust">Developer ID signed and Apple-notarized DMG (v1.4.6+)</p>
     </div>
     <p class="hero-version reveal reveal-delay-3" id="heroVersion" hidden><span data-i18n="hero.latest">Latest:</span> <strong id="heroVersionTag"></strong> · <span data-i18n="hero.free">free</span></p>
     <div class="hero-version download-stats" id="appDownloads" aria-live="polite">
       <p><span data-i18n="hero.downloads">App downloads:</span> <strong id="appDownloadCount">—</strong></p>
-      <div id="appDownloadBreakdown" class="download-breakdown"></div>
-      <p data-i18n="hero.downloadsDesc">Includes updates and repeat downloads: one person can account for several downloads. This is not a user count. Data comes from GitHub; the app sends no usage statistics.</p>
-      <p><span data-i18n="hero.downloadsUpdated">Updated:</span> <time id="appDownloadsUpdated">—</time></p>
       <p id="appDownloadStatus" role="status"></p>
-      <p id="appDownloadGrowth"></p>
-      <details id="appDownloadFiles" hidden>
-        <summary id="appDownloadFilesLabel"></summary>
-        <p id="appDownloadDefinition"></p>
-        <div class="download-table-wrap"><table><thead><tr><th scope="col" id="appDownloadFileHeading"></th><th scope="col" id="appDownloadVersionHeading"></th><th scope="col" id="appDownloadCountHeading"></th></tr></thead><tbody id="appDownloadAssets"></tbody></table></div>
+      <details class="download-details">
+        <summary data-i18n="hero.downloadDetails">Download details</summary>
+        <div id="appDownloadBreakdown" class="download-breakdown"></div>
+        <p data-i18n="hero.downloadsDesc">Includes updates and repeat downloads: one person can account for several downloads. This is not a user count. Data comes from GitHub; the app sends no usage statistics.</p>
+        <p><span data-i18n="hero.downloadsUpdated">Updated:</span> <time id="appDownloadsUpdated">—</time></p>
+        <p id="appDownloadGrowth"></p>
+        <details id="appDownloadFiles" hidden>
+          <summary id="appDownloadFilesLabel"></summary>
+          <p id="appDownloadDefinition"></p>
+          <div class="download-table-wrap"><table><thead><tr><th scope="col" id="appDownloadFileHeading"></th><th scope="col" id="appDownloadVersionHeading"></th><th scope="col" id="appDownloadCountHeading"></th></tr></thead><tbody id="appDownloadAssets"></tbody></table></div>
+        </details>
       </details>
     </div>
     <div class="badges reveal reveal-delay-3">
@@ -1137,7 +1209,7 @@
       <span class="badge">EN · IT · UA</span>
       <span class="badge" data-i18n="hero.badgePresets">8,851 AutoEQ presets</span>
     </div>
-    <div class="hero-preview reveal reveal-delay-3">
+    <div class="hero-preview">
       <div class="parallax" data-speed="0.08">
         <img src="screenshots/01-main.jpeg" alt="SystemEQ for Mac main menu" width="744" height="1088" fetchpriority="high" decoding="async" />
       </div>
@@ -1151,19 +1223,21 @@
     <h2 class="section-title reveal" data-i18n-html="features.title">Everything you need<br/>to tune your sound.</h2>
     <p class="section-sub reveal" data-i18n="features.sub">More than an equalizer — a complete audio shaping suite for macOS.</p>
     <div class="features">
-      <div class="feature reveal"><div class="feature-icon">🎛</div><h3 data-i18n="features.f1.title">10 or 31-band EQ</h3><p data-i18n="features.f1.body">Switch between simple 10-band or precision 31-band parametric equalizer. vDSP-accelerated biquad filters for low-latency processing.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🎧</div><h3 data-i18n="features.f2.title">8,851 AutoEQ presets</h3><p data-i18n-html="features.f2.body">Built-in SQLite database with presets for thousands of headphones from the AutoEQ project. Import any <code>.txt</code> preset file.</p></div>
-      <div class="feature reveal"><div class="feature-icon">📐</div><h3 data-i18n="features.f3.title">Equal Loudness Calibration</h3><p data-i18n="features.f3.body">Compensate for your headphones and your hearing through interactive ear-based calibration. Clean or combined modes, 10 or 31-band precision.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🏠</div><h3 data-i18n="features.f4.title">Subjective Room Tuning</h3><p data-i18n="features.f4.body">Personal room tuning based on your hearing. Test specific frequencies manually and add notch filters for problem resonances.</p></div>
-      <div class="feature reveal"><div class="feature-icon">📊</div><h3 data-i18n="features.f5.title">Resonance Finder</h3><p data-i18n="features.f5.body">Automatic sine sweep to identify booming or ringing frequencies in your room or headphones. Mark and tame them with one click.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🔀</div><h3 data-i18n="features.f6.title">Flexible audio routing</h3><p data-i18n="features.f6.body">Choose your physical output and Automatic or BlackHole capture. Live audio meters, test tones and one-click EQ enable/disable.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🎨</div><h3 data-i18n="features.f7.title">MilkDrop visualizer</h3><p data-i18n="features.f7.body">Built-in ProjectM/MilkDrop visualizer reacts to your audio in real time. Lock or shuffle presets.</p></div>
-      <div class="feature reveal"><div class="feature-icon">⚡</div><h3 data-i18n="features.f8.title">Low latency, low CPU</h3><p data-i18n="features.f8.body">Native CoreAudio (AUHAL) dual-I/O engine with lock-free ring buffers. Optimized for real-time audio.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🌍</div><h3 data-i18n="features.f9.title">Multilingual</h3><p data-i18n="features.f9.body">Full interface localization in English, Italian and Ukrainian. Switch language on the fly.</p></div>
-      <div class="feature reveal"><div class="feature-icon">💾</div><h3 data-i18n="features.f10.title">Device-aware presets &amp; startup</h3><p data-i18n="features.f10.body">Optionally remember a preset for each output device, launch at login, or keep SystemEQ in the menu bar only.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🎨</div><h3 data-i18n="features.f11.title">Four appearance themes</h3><p data-i18n="features.f11.body">System, Light, Dark and Vice Neon, with glass-style windows and a matching visualizer.</p></div>
-      <div class="feature reveal"><div class="feature-icon">🎚</div><h3 data-i18n="features.f12.title">Native buffer control</h3><p data-i18n="features.f12.body">Choose Automatic or 8–1024 frames on Process Tap; output volume, mute and preamp are preserved.</p></div>
+      <div class="feature reveal"><div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 4v3M6 11v9M12 4v9M12 17v3M18 4v2M18 10v10"/><circle cx="6" cy="9" r="2"/><circle cx="12" cy="15" r="2"/><circle cx="18" cy="8" r="2"/></svg></div><h3 data-i18n="features.f1.title">10 or 31-band EQ</h3><p data-i18n="features.f1.body">Switch between simple 10-band or precision 31-band parametric equalizer. vDSP-accelerated biquad filters for low-latency processing.</p></div>
+      <div class="feature reveal"><div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg></div><h3 data-i18n="features.f2.title">8,851 AutoEQ presets</h3><p data-i18n-html="features.f2.body">Built-in SQLite database with presets for thousands of headphones from the AutoEQ project. Import any <code>.txt</code> preset file.</p></div>
+      <div class="feature reveal"><div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 9a5 5 0 1 1 10 0c0 2.4-1.5 3.5-2.6 4.5-.9.8-1.4 1.5-1.4 2.5a3 3 0 0 1-6 0"/><path d="M10.5 9a1.5 1.5 0 0 1 3 .5c0 .9-.8 1.3-1.3 1.8"/></svg></div><h3 data-i18n="features.f3.title">Equal Loudness Calibration</h3><p data-i18n="features.f3.body">Compensate for your headphones and your hearing through interactive ear-based calibration. Clean or combined modes, 10 or 31-band precision.</p></div>
+      <div class="feature reveal"><div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9.5 20v-5h5v5"/></svg></div><h3 data-i18n="features.f4.title">Subjective Room Tuning</h3><p data-i18n="features.f4.body">Personal room tuning based on your hearing. Test specific frequencies manually and add notch filters for problem resonances.</p></div>
+      <div class="feature reveal"><div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h3l2.5-6 4 12 2.5-7 1.5 1H21"/></svg></div><h3 data-i18n="features.f5.title">Resonance Finder</h3><p data-i18n="features.f5.body">Automatic sine sweep to identify booming or ringing frequencies in your room or headphones. Mark and tame them with one click.</p></div>
+      <div class="feature reveal"><div class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h3.5c4.5 0 5 10 9.5 10H20"/><path d="M17 14l3 3-3 3"/><path d="M4 17h3.5c1.5 0 2.6-1.1 3.5-2.6"/><path d="M13.5 9.6C14.4 8.1 15.5 7 17 7h3"/><path d="M17 4l3 3-3 3"/></svg></div><h3 data-i18n="features.f6.title">Flexible audio routing</h3><p data-i18n="features.f6.body">Choose your physical output and Automatic or BlackHole capture. Live audio meters, test tones and one-click EQ enable/disable.</p></div>
     </div>
+    <ul class="features-more reveal">
+      <li><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 14v-4M8 17V7M12 20V4M16 17V7M20 14v-4"/></svg></span><div><h3 data-i18n="features.f7.title">MilkDrop visualizer</h3><p data-i18n="features.f7.body">Built-in ProjectM/MilkDrop visualizer reacts to your audio in real time. Lock or shuffle presets.</p></div></li>
+      <li><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg></span><div><h3 data-i18n="features.f8.title">Low latency, low CPU</h3><p data-i18n="features.f8.body">Native CoreAudio (AUHAL) dual-I/O engine with lock-free ring buffers. Optimized for real-time audio.</p></div></li>
+      <li><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.3-3.8-8.5S9.5 5.9 12 3.5z"/></svg></span><div><h3 data-i18n="features.f9.title">Multilingual</h3><p data-i18n="features.f9.body">Full interface localization in English, Italian and Ukrainian. Switch language on the fly.</p></div></li>
+      <li><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="11" rx="2"/><path d="M9 20h6M12 16v4"/><circle cx="8" cy="10.5" r="1"/></svg></span><div><h3 data-i18n="features.f10.title">Device-aware presets &amp; startup</h3><p data-i18n="features.f10.body">Optionally remember a preset for each output device, launch at login, or keep SystemEQ in the menu bar only.</p></div></li>
+      <li><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2.2-.8 2.2-1.8 0-1.2-.9-1.7-.9-2.6 0-.9.7-1.6 1.6-1.6h1.6a4 4 0 0 0 4-4c0-4.1-3.8-7-8.5-7z"/><circle cx="8" cy="10" r=".8"/><circle cx="11.5" cy="7.5" r=".8"/><circle cx="15.5" cy="9" r=".8"/></svg></span><div><h3 data-i18n="features.f11.title">Four appearance themes</h3><p data-i18n="features.f11.body">System, Light, Dark and Vice Neon, with glass-style windows and a matching visualizer.</p></div></li>
+      <li><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg></span><div><h3 data-i18n="features.f12.title">Native buffer control</h3><p data-i18n="features.f12.body">Choose Automatic or 8–1024 frames on Process Tap; output volume, mute and preamp are preserved.</p></div></li>
+    </ul>
   </div>
 </section>
 
@@ -1174,10 +1248,10 @@
     <p class="section-sub reveal" data-i18n="how.sub">On macOS 14.4+, Automatic mode uses native system-audio capture. BlackHole provides capture on macOS 13–14.3 and fallback.</p>
     <div class="flow-card reveal">
       <div class="steps">
-        <div class="step"><div class="step-num">1</div><h4 data-i18n="how.s1.title">Choose Automatic capture</h4><p data-i18n="how.s1.body">On macOS 14.4+, leave Audio Backend set to Automatic and keep your physical device as the macOS output.</p></div>
-        <div class="step"><div class="step-num">2</div><h4 data-i18n="how.s2.title">SystemEQ captures it</h4><p data-i18n="how.s2.body">SystemEQ captures audio through a native Process Tap, or through BlackHole when that backend is needed.</p></div>
-        <div class="step"><div class="step-num">3</div><h4 data-i18n="how.s3.title">Biquad filters apply</h4><p data-i18n="how.s3.body">Your EQ curve is applied in real time via vDSP-accelerated biquad cascades.</p></div>
-        <div class="step"><div class="step-num">4</div><h4 data-i18n="how.s4.title">Output to your device</h4><p data-i18n="how.s4.body">Processed audio is sent to your physical output — speakers, headphones, DAC.</p></div>
+        <div class="step"><div class="step-num">1</div><h3 data-i18n="how.s1.title">Choose Automatic capture</h3><p data-i18n="how.s1.body">On macOS 14.4+, leave Audio Backend set to Automatic and keep your physical device as the macOS output.</p></div>
+        <div class="step"><div class="step-num">2</div><h3 data-i18n="how.s2.title">SystemEQ captures it</h3><p data-i18n="how.s2.body">SystemEQ captures audio through a native Process Tap, or through BlackHole when that backend is needed.</p></div>
+        <div class="step"><div class="step-num">3</div><h3 data-i18n="how.s3.title">Biquad filters apply</h3><p data-i18n="how.s3.body">Your EQ curve is applied in real time via vDSP-accelerated biquad cascades.</p></div>
+        <div class="step"><div class="step-num">4</div><h3 data-i18n="how.s4.title">Output to your device</h3><p data-i18n="how.s4.body">Processed audio is sent to your physical output — speakers, headphones, DAC.</p></div>
       </div>
       <div class="flow-diagram"><span data-i18n="how.diagApp">App audio</span><span class="arrow">→</span><strong data-i18n="how.diagCapture">Native / BlackHole</strong><span class="arrow">→</span>SystemEQ<span class="arrow">→</span><span data-i18n="how.diagFilters">biquad filters</span><span class="arrow">→</span><strong data-i18n="how.diagOutput">Output device</strong></div>
     </div>
@@ -1203,20 +1277,20 @@
       <div class="carousel-frame" id="gallery-panel" role="tabpanel" aria-labelledby="gallery-tab-main">
         <button class="carousel-control" type="button" data-gallery-prev data-i18n-aria="gallery.previous" aria-label="Previous screenshot">‹</button>
         <div>
-          <button class="carousel-slide" type="button" data-gallery-slide="main" data-gallery-image="screenshots/01-main.jpeg"><img src="screenshots/01-main.jpeg" alt="Main menu" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.main">Main menu</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="calibration" data-gallery-image="screenshots/02-calibration-mode.png" hidden><img src="screenshots/02-calibration-mode.png" alt="Calibration mode" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.calibration">Equal loudness calibration</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="calibration" data-gallery-image="screenshots/02-calibration-lower.png" hidden><img src="screenshots/02-calibration-lower.png" alt="Calibration reference level" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.calibrationLower">Reference level and guide</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="room" data-gallery-image="screenshots/04-room-tuning.png" hidden><img src="screenshots/04-room-tuning.png" alt="Subjective room tuning" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.roomTuning">Subjective room tuning</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="room" data-gallery-image="screenshots/04-room-tuning-lower.png" hidden><img src="screenshots/04-room-tuning-lower.png" alt="Room tuning resonances" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.roomTuningLower">Detected resonances</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="resonance" data-gallery-image="screenshots/05-resonance-sweep.png" hidden><img src="screenshots/05-resonance-sweep.png" alt="Resonance sweep" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.resonance">Resonance finder</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="resonance" data-gallery-image="screenshots/05-resonance-lower.png" hidden><img src="screenshots/05-resonance-lower.png" alt="Resonance list" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.resonanceLower">Detected resonances</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="autoeq" data-gallery-image="screenshots/07-autoeq-library.png" hidden><img src="screenshots/07-autoeq-library.png" alt="AutoEQ preset library" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.autoeq">AutoEQ preset library</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="autoeq" data-gallery-image="screenshots/07-autoeq-lower.png" hidden><img src="screenshots/07-autoeq-lower.png" alt="AutoEQ fixed-band preview" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.autoeqLower">Fixed-band preview</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="routing" data-gallery-image="screenshots/09-routing.png" hidden><img src="screenshots/09-routing.png" alt="Audio routing" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.routing">Audio routing</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-language.jpeg" hidden><img src="screenshots/10-settings-language.jpeg" alt="Language and appearance settings" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsLanguage">Language &amp; appearance</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-middle.jpeg" hidden><img src="screenshots/10-settings-middle.jpeg" alt="Startup and general settings" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsMiddle">Startup &amp; general</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-lower.jpeg" hidden><img src="screenshots/10-settings-lower.jpeg" alt="Updates, database, diagnostics and links" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsLower">Updates, database &amp; links</span></button>
-          <button class="carousel-slide" type="button" data-gallery-slide="visualizer" data-gallery-image="screenshots/15-visualizer-active.jpeg" hidden><img src="screenshots/15-visualizer-active.jpeg" alt="Visualizer in action" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.visualizerLive">Visualizer in action</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="main" data-gallery-image="screenshots/01-main.jpeg"><img src="screenshots/01-main.webp" width="744" height="1088" alt="Main menu" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.main">Main menu</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="calibration" data-gallery-image="screenshots/02-calibration-mode.png" hidden><img src="screenshots/02-calibration-mode.webp" width="924" height="700" alt="Calibration mode" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.calibration">Equal loudness calibration</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="calibration" data-gallery-image="screenshots/02-calibration-lower.png" hidden><img src="screenshots/02-calibration-lower.webp" width="1088" height="824" alt="Calibration reference level" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.calibrationLower">Reference level and guide</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="room" data-gallery-image="screenshots/04-room-tuning.png" hidden><img src="screenshots/04-room-tuning.webp" width="924" height="700" alt="Subjective room tuning" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.roomTuning">Subjective room tuning</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="room" data-gallery-image="screenshots/04-room-tuning-lower.png" hidden><img src="screenshots/04-room-tuning-lower.webp" width="1088" height="824" alt="Room tuning resonances" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.roomTuningLower">Detected resonances</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="resonance" data-gallery-image="screenshots/05-resonance-sweep.png" hidden><img src="screenshots/05-resonance-sweep.webp" width="924" height="700" alt="Resonance sweep" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.resonance">Resonance finder</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="resonance" data-gallery-image="screenshots/05-resonance-lower.png" hidden><img src="screenshots/05-resonance-lower.webp" width="1088" height="824" alt="Resonance list" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.resonanceLower">Detected resonances</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="autoeq" data-gallery-image="screenshots/07-autoeq-library.png" hidden><img src="screenshots/07-autoeq-library.webp" width="924" height="700" alt="AutoEQ preset library" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.autoeq">AutoEQ preset library</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="autoeq" data-gallery-image="screenshots/07-autoeq-lower.png" hidden><img src="screenshots/07-autoeq-lower.webp" width="924" height="700" alt="AutoEQ fixed-band preview" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.autoeqLower">Fixed-band preview</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="routing" data-gallery-image="screenshots/09-routing.png" hidden><img src="screenshots/09-routing.webp" width="924" height="875" alt="Audio routing" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.routing">Audio routing</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-language.jpeg" hidden><img src="screenshots/10-settings-language.webp" width="820" height="682" alt="Language and appearance settings" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsLanguage">Language &amp; appearance</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-middle.jpeg" hidden><img src="screenshots/10-settings-middle.webp" width="820" height="682" alt="Startup and general settings" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsMiddle">Startup &amp; general</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="settings" data-gallery-image="screenshots/10-settings-lower.jpeg" hidden><img src="screenshots/10-settings-lower.webp" width="820" height="682" alt="Updates, database, diagnostics and links" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.settingsLower">Updates, database &amp; links</span></button>
+          <button class="carousel-slide" type="button" data-gallery-slide="visualizer" data-gallery-image="screenshots/15-visualizer-active.jpeg" hidden><img src="screenshots/15-visualizer-active.webp" width="1900" height="1100" alt="Visualizer in action" loading="lazy" decoding="async" /><span class="shot-label" data-i18n="shot.visualizerLive">Visualizer in action</span></button>
         </div>
         <button class="carousel-control" type="button" data-gallery-next data-i18n-aria="gallery.next" aria-label="Next screenshot">›</button>
       </div>
@@ -1230,19 +1304,20 @@
     <div class="section-label reveal" data-i18n="install.label">Install</div>
     <h2 class="section-title reveal" data-i18n="install.title">Install SystemEQ</h2>
     <p class="section-sub reveal" data-i18n="install.sub">On your Mac, open  → About This Mac to check your macOS version. SystemEQ requires macOS 13 Ventura or later and works on Intel and Apple silicon Macs.</p>
+    <p class="install-jump reveal"><a href="#homebrew" data-i18n="install.jumpHomebrew">Install with Homebrew ↓</a></p>
     <div class="install-grid">
       <div class="install-step reveal">
         <div class="num">1</div>
         <div class="body">
-          <h4 data-i18n="install.s1.title">Download and open SystemEQ</h4>
+          <h3 data-i18n="install.s1.title">Download and open SystemEQ</h3>
           <p data-i18n-html="install.s1.body">Open the downloaded <strong>.dmg</strong> file, drag <strong>SystemEQ for Mac</strong> into <strong>Applications</strong>, then open the app from there.</p>
-          <a class="btn btn-primary" style="margin-top: 14px; padding: 10px 20px; font-size: 14px; min-height: auto;" href="https://github.com/denzam/SystemEQ-for-Mac/releases/download/v1.5.1/SystemEQ-v1.5.1.dmg" data-download-dmg data-i18n="hero.ctaDownload">Download DMG</a>
+          <a class="btn btn-primary" style="margin-top: 14px; padding: 10px 20px; font-size: 14px;" href="https://github.com/denzam/SystemEQ-for-Mac/releases/download/v1.5.1/SystemEQ-v1.5.1.dmg" data-download-dmg data-i18n="hero.ctaDownload">Download DMG</a>
         </div>
       </div>
       <div class="install-step reveal">
         <div class="num">2</div>
         <div class="body">
-          <h4 data-i18n="install.s2.title">Set up sound for your macOS version</h4>
+          <h3 data-i18n="install.s2.title">Set up sound for your macOS version</h3>
           <p data-i18n-html="install.s2.modern"><strong>macOS 14.4 or later</strong><br>Open <strong>Audio Routing</strong> in SystemEQ and leave <strong>Audio Engine</strong> on <strong>Automatic</strong>. Choose your headphones or speakers as the output in SystemEQ and in macOS. If SystemEQ asks you to use BlackHole, follow the steps below.</p>
           <p style="margin-top: 12px;" data-i18n-html="install.s2.older"><strong>macOS 13 to 14.3</strong><br><a href="https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg">Download BlackHole 2ch (.pkg)</a>, open the installer and restart your Mac if prompted. Reopen SystemEQ and select <strong>BlackHole</strong> as the <strong>Audio Engine</strong> in <strong>Audio Routing</strong>. Choose your headphones or speakers as the output in SystemEQ. In <strong>System Settings → Sound → Output</strong>, select <strong>BlackHole 2ch</strong>.</p>
         </div>
@@ -1250,16 +1325,17 @@
       <div class="install-step reveal">
         <div class="num">3</div>
         <div class="body">
-          <h4 data-i18n="install.s3.title">Turn on the equalizer</h4>
+          <h3 data-i18n="install.s3.title">Turn on the equalizer</h3>
           <p data-i18n-html="install.s3.body">Click <strong>Enable EQ</strong> and allow the requested permission for system audio in Automatic mode on macOS 14.4 or later, or for the microphone in BlackHole mode.</p>
         </div>
       </div>
-      <div class="install-step reveal">
+      <div class="install-step reveal" id="homebrew">
         <div class="body">
-          <h4 data-i18n="install.other.title">Install with Homebrew</h4>
+          <h3 data-i18n="install.other.title">Install with Homebrew</h3>
           <p data-i18n="install.other.body">If you already use Homebrew, run these commands. With Homebrew 5 or earlier, skip the first command.</p>
           <div class="codeblock"><button class="copy-btn" type="button" data-copy="brew trust denzam/systemeq&#10;brew install --cask denzam/systemeq/systemeq" data-i18n="copy.btn">Copy</button><pre><code>brew trust denzam/systemeq
 brew install --cask denzam/systemeq/systemeq</code></pre></div>
+          <span id="copyStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
           <p data-i18n-html="install.other.source"><a href="https://github.com/denzam/SystemEQ-for-Mac#quick-start">Build from source</a></p>
         </div>
       </div>
@@ -1318,23 +1394,23 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
     <div class="changelog reveal">
       <div id="recentReleases">
         <div class="cl-item">
-          <div class="cl-ver"><h4>v1.5.1</h4><span class="cl-date">2026-12-12</span></div>
+          <div class="cl-ver"><h3>v1.5.1</h3><span class="cl-date">2026-12-12</span></div>
           <p data-i18n="changelog.v151">New themes, merged Calibration with room tuning, native buffer selector, rig-aware AutoEQ measurements and the Alpagan Barut DT 770 Pro X preset.</p>
         </div>
         <div class="cl-item">
-          <div class="cl-ver"><h4>v1.5.0</h4><span class="cl-date">2026-11-27</span></div>
+          <div class="cl-ver"><h3>v1.5.0</h3><span class="cl-date">2026-11-27</span></div>
           <p data-i18n="changelog.v150">Room tuning, hearing compensation, profiles and A/B comparison now share the Calibration window; more reliable AutoEQ and routing.</p>
         </div>
         <div class="cl-item">
-          <div class="cl-ver"><h4>v1.4.7</h4><span class="cl-date">2026-10-24</span></div>
+          <div class="cl-ver"><h3>v1.4.7</h3><span class="cl-date">2026-10-24</span></div>
           <p data-i18n="changelog.v147">Privacy-safe diagnostic report in Settings and response-based gain matching for room A/B comparison.</p>
         </div>
         <div class="cl-item">
-          <div class="cl-ver"><h4>v1.4.6</h4><span class="cl-date">2026-10-23</span></div>
+          <div class="cl-ver"><h3>v1.4.6</h3><span class="cl-date">2026-10-23</span></div>
           <p data-i18n="changelog.v146">Developer ID signed and Apple-notarized packages with privacy-first Sparkle updates.</p>
         </div>
         <div class="cl-item">
-          <div class="cl-ver"><h4>v1.4.4</h4><span class="cl-date">2026-10-10</span></div>
+          <div class="cl-ver"><h3>v1.4.4</h3><span class="cl-date">2026-10-10</span></div>
           <p data-i18n="changelog.v144">Buffer stability improvements, safer output switching, and updated AutoEQ database.</p>
         </div>
       </div>
@@ -1347,23 +1423,23 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       <div class="changelog-older" id="olderReleases">
         <div id="olderReleasesList">
           <div class="cl-item">
-            <div class="cl-ver"><h4>v1.4.0</h4><span class="cl-date">2026-08-26</span></div>
+            <div class="cl-ver"><h3>v1.4.0</h3><span class="cl-date">2026-08-26</span></div>
             <p data-i18n="changelog.v140">Native system-audio capture, safer output switching, and unified EQ controls.</p>
           </div>
           <div class="cl-item">
-            <div class="cl-ver"><h4>v1.3.0</h4><span class="cl-date">2026-08-16</span></div>
+            <div class="cl-ver"><h3>v1.3.0</h3><span class="cl-date">2026-08-16</span></div>
             <p data-i18n="changelog.v130">Audio reliability, safer output control, and privacy-safe diagnostics.</p>
           </div>
           <div class="cl-item">
-            <div class="cl-ver"><h4>v1.2.0</h4><span class="cl-date">2026-08-09</span></div>
+            <div class="cl-ver"><h3>v1.2.0</h3><span class="cl-date">2026-08-09</span></div>
             <p data-i18n="changelog.v120">Auto-switch presets per output, Hide Dock Icon, working Launch at Login, and stronger startup/preset restoration.</p>
           </div>
           <div class="cl-item">
-            <div class="cl-ver"><h4>v1.0.7</h4><span class="cl-date">2026-06-28</span></div>
+            <div class="cl-ver"><h3>v1.0.7</h3><span class="cl-date">2026-06-28</span></div>
             <p data-i18n="changelog.v107">AutoEQ <code>.txt</code> import (4 formats auto-detected) and live localization fixes for the AutoEQ window.</p>
           </div>
           <div class="cl-item">
-            <div class="cl-ver"><h4>v1.0.0</h4><span class="cl-date">2026-05-16</span></div>
+            <div class="cl-ver"><h3>v1.0.0</h3><span class="cl-date">2026-05-16</span></div>
             <p data-i18n="changelog.v100">First public release — 10/31-band EQ, 8,851 AutoEQ presets, calibration, BlackHole integration and the MilkDrop visualizer.</p>
           </div>
         </div>
@@ -1379,9 +1455,9 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
     <h2 class="section-title reveal" data-i18n-html="support.title">Made with ❤️<br/>for the audio community.</h2>
     <p class="section-sub reveal" data-i18n="support.sub">SystemEQ is free forever. If it makes your audio better, consider supporting development — completely optional.</p>
     <div class="support-grid">
-      <a class="support-card reveal" href="https://github.com/sponsors/denzam"><span class="emoji">💖</span><h4 data-i18n="support.c1.title">GitHub Sponsors</h4><p data-i18n="support.c1.body">Monthly or one-time</p><span class="btn btn-ghost" style="padding: 8px 18px; font-size: 13px; min-height: auto;" data-i18n="support.c1.btn">Sponsor</span></a>
-      <a class="support-card reveal" href="https://buymeacoffee.com/denzam"><span class="emoji">☕</span><h4 data-i18n="support.c2.title">Buy Me a Coffee</h4><p data-i18n="support.c2.body">One-time tip — link in the app</p><span class="btn btn-ghost" style="padding: 8px 18px; font-size: 13px; min-height: auto;" data-i18n="support.c2.btn">Open app</span></a>
-      <a class="support-card reveal" href="https://github.com/denzam/SystemEQ-for-Mac"><span class="emoji">⭐</span><h4 data-i18n="support.c3.title">Star on GitHub</h4><p data-i18n="support.c3.body">Free, helps visibility</p><span class="btn btn-ghost" style="padding: 8px 18px; font-size: 13px; min-height: auto;" data-i18n="support.c3.btn">Star repo</span></a>
+      <a class="support-card reveal" href="https://github.com/sponsors/denzam"><span class="emoji">💖</span><h3 data-i18n="support.c1.title">GitHub Sponsors</h3><p data-i18n="support.c1.body">Monthly or one-time</p><span class="btn btn-ghost" style="padding: 8px 18px; font-size: 13px;" data-i18n="support.c1.btn">Sponsor</span></a>
+      <a class="support-card reveal" href="https://buymeacoffee.com/denzam"><span class="emoji">☕</span><h3 data-i18n="support.c2.title">Buy Me a Coffee</h3><p data-i18n="support.c2.body">One-time tip — link in the app</p><span class="btn btn-ghost" style="padding: 8px 18px; font-size: 13px;" data-i18n="support.c2.btn">Open app</span></a>
+      <a class="support-card reveal" href="https://github.com/denzam/SystemEQ-for-Mac"><span class="emoji">⭐</span><h3 data-i18n="support.c3.title">Star on GitHub</h3><p data-i18n="support.c3.body">Free, helps visibility</p><span class="btn btn-ghost" style="padding: 8px 18px; font-size: 13px;" data-i18n="support.c3.btn">Star repo</span></a>
     </div>
   </div>
 </section>
@@ -1510,6 +1586,7 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "install.label": "Install",
       "install.title": "Install SystemEQ",
       "install.sub": "On your Mac, open  → About This Mac to check your macOS version. SystemEQ requires macOS 13 Ventura or later and works on Intel and Apple silicon Macs.",
+      "install.jumpHomebrew": "Install with Homebrew ↓",
       "install.s1.title": "Download and open SystemEQ",
       "install.s1.body": "Open the downloaded <strong>.dmg</strong> file, drag <strong>SystemEQ for Mac</strong> into <strong>Applications</strong>, then open the app from there.",
       "install.s2.title": "Set up sound for your macOS version",
@@ -1543,8 +1620,13 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "hero.downloads": "App downloads:",
       "hero.downloadsDesc": "Includes updates and repeat downloads: one person can account for several downloads. This is not a user count. Data comes from GitHub; the app sends no usage statistics.",
       "hero.downloadsUpdated": "Updated:",
+      "hero.downloadDetails": "Download details",
+      "hero.trust": "Developer ID signed and Apple-notarized DMG (v1.4.6+)",
       "copy.btn": "Copy",
       "copy.done": "Copied!",
+      "copy.fail": "Copy failed",
+      "copy.announceCopied": "Copied to clipboard",
+      "copy.announceFailed": "Copy failed",
       "faq.label": "FAQ",
       "faq.title": "Common questions.",
       "faq.sub": "Everything you might wonder before installing.",
@@ -1685,6 +1767,7 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "install.label": "Installazione",
       "install.title": "Installa SystemEQ",
       "install.sub": "Sul Mac apri  → Informazioni su questo Mac per vedere la versione di macOS. SystemEQ richiede macOS 13 Ventura o successivo e funziona sui Mac Intel e con chip Apple.",
+      "install.jumpHomebrew": "Installa con Homebrew ↓",
       "install.s1.title": "Scarica e apri SystemEQ",
       "install.s1.body": "Apri il file <strong>.dmg</strong> scaricato, trascina <strong>SystemEQ for Mac</strong> in <strong>Applicazioni</strong> e apri l’app da lì.",
       "install.s2.title": "Configura l’audio in base alla versione di macOS",
@@ -1718,8 +1801,13 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "hero.downloads": "Download dell’app:",
       "hero.downloadsDesc": "Sono inclusi aggiornamenti e download ripetuti: una persona può generare più download. Non è il numero di utenti. I dati provengono da GitHub; l’app non invia statistiche di utilizzo.",
       "hero.downloadsUpdated": "Aggiornato:",
+      "hero.downloadDetails": "Dettagli dei download",
+      "hero.trust": "DMG firmato Developer ID e notarizzato da Apple (dalla v1.4.6)",
       "copy.btn": "Copia",
       "copy.done": "Copiato!",
+      "copy.fail": "Copia non riuscita",
+      "copy.announceCopied": "Copiato negli appunti",
+      "copy.announceFailed": "Copia non riuscita",
       "faq.label": "FAQ",
       "faq.title": "Domande frequenti.",
       "faq.sub": "Tutto ciò che potresti chiederti prima di installare.",
@@ -1860,6 +1948,7 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "install.label": "Встановлення",
       "install.title": "Установіть SystemEQ",
       "install.sub": "Відкрийте  → Про цей Mac, щоб дізнатися версію macOS. SystemEQ працює на комп’ютерах Mac з Intel або Apple silicon і потребує macOS 13 Ventura чи новішої.",
+      "install.jumpHomebrew": "Встановлення через Homebrew ↓",
       "install.s1.title": "Завантажте й відкрийте SystemEQ",
       "install.s1.body": "Відкрийте завантажений файл <strong>.dmg</strong>, перетягніть <strong>SystemEQ for Mac</strong> у папку <strong>Програми</strong> й відкрийте застосунок звідти.",
       "install.s2.title": "Налаштуйте звук для своєї версії macOS",
@@ -1893,8 +1982,13 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       "hero.downloads": "Завантаження програми:",
       "hero.downloadsDesc": "Оновлення й повторні завантаження теж враховані: одна людина може додати кілька завантажень. Це не кількість користувачів. Дані — з GitHub; програма не збирає статистику використання.",
       "hero.downloadsUpdated": "Оновлено:",
+      "hero.downloadDetails": "Подробиці завантажень",
+      "hero.trust": "DMG із підписом Developer ID і нотаризацією Apple (від v1.4.6)",
       "copy.btn": "Копіювати",
       "copy.done": "Скопійовано!",
+      "copy.fail": "Не вдалося скопіювати",
+      "copy.announceCopied": "Скопійовано в буфер обміну",
+      "copy.announceFailed": "Не вдалося скопіювати",
       "faq.label": "FAQ",
       "faq.title": "Поширені питання.",
       "faq.sub": "Усе, що варто знати перед встановленням.",
@@ -1975,23 +2069,31 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
     }
     const sw = document.getElementById("langSwitch");
     const btn = document.getElementById("langBtn");
+    const menu = document.getElementById("langMenu");
+    const setMenuOpen = (open, returnFocus) => {
+      sw.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      menu.hidden = !open;
+      if (!open && returnFocus) btn.focus();
+    };
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const open = sw.classList.toggle("open");
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      setMenuOpen(!sw.classList.contains("open"));
     });
     document.querySelectorAll(".lang-menu button").forEach(b => {
       b.addEventListener("click", () => {
         applyLang(b.dataset.lang);
-        sw.classList.remove("open");
-        btn.setAttribute("aria-expanded", "false");
+        setMenuOpen(false, true);
       });
     });
     document.addEventListener("click", (e) => {
-      if (!sw.contains(e.target)) { sw.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); }
+      if (!sw.contains(e.target)) setMenuOpen(false);
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { sw.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); }
+      if (e.key === "Escape" && !menu.hidden) {
+        e.preventDefault();
+        setMenuOpen(false, true);
+      }
     });
     applyLang(lang);
   })();
@@ -2034,7 +2136,8 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
 
   document.querySelectorAll('.reveal').forEach(el => { revealIO.observe(el); hideIO.observe(el); });
 
-  // Parallax — lerp-smoothed continuous rAF loop (desktop only)
+  // Parallax — lerp-smoothed rAF loop (desktop only). Runs only while the
+  // hero preview is still catching up to scroll, then stops (idle = no rAF).
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
   if (!reducedMotion && !isCoarsePointer) {
@@ -2045,57 +2148,37 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       current: 0,
       target: 0
     }));
-    const updateTargets = () => {
-      const y = window.scrollY;
-      state.forEach(s => { s.target = -y * s.speed; });
+    let parallaxRaf = 0;
+    const applyParallax = () => {
+      state.forEach(s => {
+        s.el.style.transform = `translate3d(0, ${s.current.toFixed(2)}px, 0)`;
+      });
     };
     const tick = () => {
+      parallaxRaf = 0;
+      let moving = false;
       state.forEach(s => {
         s.current += (s.target - s.current) * 0.08;
         if (Math.abs(s.target - s.current) < 0.05) s.current = s.target;
-        s.el.style.transform = `translate3d(0, ${s.current.toFixed(2)}px, 0)`;
+        if (s.current !== s.target) moving = true;
       });
-      requestAnimationFrame(tick);
+      applyParallax();
+      if (moving) parallaxRaf = requestAnimationFrame(tick);
+    };
+    const updateTargets = () => {
+      const y = window.scrollY;
+      state.forEach(s => { s.target = -y * s.speed; });
+      if (!parallaxRaf) parallaxRaf = requestAnimationFrame(tick);
     };
     window.addEventListener('scroll', updateTargets, { passive: true });
     updateTargets();
-    requestAnimationFrame(tick);
-  }
-
-  // Soft cursor-tracked background glow (desktop only)
-  if (!isCoarsePointer && !reducedMotion) {
-    const glow = document.getElementById('cursorGlow');
-    let mx = window.innerWidth / 2, my = window.innerHeight / 2;
-    let gx = mx, gy = my;
-    window.addEventListener('pointermove', (e) => {
-      mx = e.clientX; my = e.clientY;
-      glow.classList.add('visible');
-    }, { passive: true });
-    window.addEventListener('pointerleave', () => glow.classList.remove('visible'));
-    const tickGlow = () => {
-      gx += (mx - gx) * 0.55;
-      gy += (my - gy) * 0.55;
-      glow.style.transform = `translate3d(${gx}px, ${gy}px, 0) translate(-50%, -50%)`;
-      requestAnimationFrame(tickGlow);
-    };
-    requestAnimationFrame(tickGlow);
-  }
-
-  // Pointer-tracked glow on feature cards (desktop only)
-  if (!isCoarsePointer) {
-    document.querySelectorAll('.feature').forEach(card => {
-      card.addEventListener('pointermove', (e) => {
-        const r = card.getBoundingClientRect();
-        card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
-        card.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
-      });
-    });
   }
 
   (function initGalleryCarousel() {
     const root = document.querySelector('[data-gallery-carousel]');
     if (!root) return;
     const tabs = Array.from(root.querySelectorAll('[data-gallery-tab]'));
+    const tabsEl = root.querySelector('.gallery-tabs');
     const slides = Array.from(root.querySelectorAll('[data-gallery-slide]'));
     const panel = root.querySelector('#gallery-panel');
     const prev = root.querySelector('[data-gallery-prev]');
@@ -2104,6 +2187,15 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
     let group = 'main';
     let position = 0;
 
+    const updateTabFade = () => {
+      if (!tabsEl) return;
+      const max = tabsEl.scrollWidth - tabsEl.clientWidth;
+      const left = tabsEl.scrollLeft > 2;
+      const right = max > 2 && tabsEl.scrollLeft < max - 2;
+      tabsEl.dataset.fadeLeft = left ? 'true' : 'false';
+      tabsEl.dataset.fadeRight = right ? 'true' : 'false';
+    };
+
     const slidesFor = () => slides.filter(slide => slide.dataset.gallerySlide === group);
     const update = () => {
       const groupSlides = slidesFor();
@@ -2111,24 +2203,33 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       slides.forEach(slide => { slide.hidden = true; });
       const activeSlide = groupSlides[position];
       activeSlide.hidden = false;
+      const single = groupSlides.length <= 1;
+      prev.hidden = single;
+      next.hidden = single;
+      panel.classList.toggle('single', single);
       tabs.forEach(tab => {
         const active = tab.dataset.galleryTab === group;
         tab.setAttribute('aria-selected', active ? 'true' : 'false');
         tab.tabIndex = active ? 0 : -1;
         if (active) panel.setAttribute('aria-labelledby', tab.id);
       });
-      prev.disabled = position === 0;
-      next.disabled = position === groupSlides.length - 1;
+      prev.disabled = single || position === 0;
+      next.disabled = single || position === groupSlides.length - 1;
       const lang = document.documentElement.lang || 'en';
       const template = (I18N[lang] && I18N[lang]['gallery.position']) || 'Screenshot {current} of {total}';
       status.textContent = template.replace('{current}', position + 1).replace('{total}', groupSlides.length);
+      updateTabFade();
     };
 
     const selectGroup = (nextGroup, focus) => {
       group = nextGroup;
       position = 0;
       update();
-      if (focus) tabs.find(tab => tab.dataset.galleryTab === group).focus();
+      const tab = tabs.find(t => t.dataset.galleryTab === group);
+      if (tab) {
+        if (focus) tab.focus();
+        if (tab.scrollIntoView) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     };
 
     tabs.forEach((tab, index) => {
@@ -2150,8 +2251,14 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       if (slide.dataset.galleryVideo) openVideo(slide.dataset.galleryVideo);
       else openLightbox(slide.dataset.galleryImage);
     }));
+    if (tabsEl) {
+      tabsEl.addEventListener('scroll', updateTabFade, { passive: true });
+      if (window.ResizeObserver) new ResizeObserver(updateTabFade).observe(tabsEl);
+    }
+    window.addEventListener('resize', updateTabFade);
     document.addEventListener('seq-language-changed', update);
     update();
+    requestAnimationFrame(updateTabFade);
   })();
 
   // Lightbox
@@ -2201,34 +2308,173 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
   });
 
   // === Copy-to-clipboard ===
+  const copyFallbackText = {
+    'copy.btn': { en: 'Copy', it: 'Copia', uk: 'Копіювати' },
+    'copy.done': { en: 'Copied!', it: 'Copiato!', uk: 'Скопійовано!' },
+    'copy.fail': { en: 'Copy failed', it: 'Copia non riuscita', uk: 'Не вдалося скопіювати' },
+    'copy.announceCopied': { en: 'Copied to clipboard', it: 'Copiato negli appunti', uk: 'Скопійовано в буфер обміну' },
+    'copy.announceFailed': { en: 'Copy failed', it: 'Copia non riuscita', uk: 'Не вдалося скопіювати' }
+  };
+  const copyText = (key) => {
+    const lang = document.documentElement.lang || 'en';
+    const dict = I18N[lang] || {};
+    return dict[key] || (copyFallbackText[key] && (copyFallbackText[key][lang] || copyFallbackText[key].en)) || '';
+  };
+  const copyStatus = document.getElementById('copyStatus');
+  const copyFallback = (text) => {
+    let copied = false;
+    let ta = null;
+    const prevActive = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    const selection = window.getSelection ? window.getSelection() : null;
+    const ranges = [];
+    let domSel = null;
+    if (selection) {
+      for (let i = 0; i < selection.rangeCount; i++) {
+        try { ranges.push(selection.getRangeAt(i).cloneRange()); } catch (_) {}
+      }
+      if (selection.rangeCount > 0 && selection.anchorNode && selection.focusNode) {
+        domSel = {
+          anchorNode: selection.anchorNode,
+          anchorOffset: selection.anchorOffset,
+          focusNode: selection.focusNode,
+          focusOffset: selection.focusOffset
+        };
+      }
+    }
+    const fieldSel = prevActive && typeof prevActive.selectionStart === 'number'
+      ? { start: prevActive.selectionStart, end: prevActive.selectionEnd, dir: prevActive.selectionDirection }
+      : null;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.setAttribute('aria-hidden', 'true');
+      ta.setAttribute('tabindex', '-1');
+      ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;margin:0;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(ta);
+      ta.focus({ preventScroll: true });
+      ta.select();
+      try {
+        copied = document.execCommand('copy') === true;
+      } catch (_) {
+        copied = false;
+      }
+    } catch (_) {
+      copied = false;
+    } finally {
+      const activeAfter = document.activeElement;
+      try {
+        if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+      } catch (_) {}
+      const activeNow = document.activeElement;
+      // WebKit clears the document selection when focus moves, so restore focus first.
+      if (prevActive && prevActive.isConnected && (activeAfter === ta || activeNow === document.body || activeNow === ta)) {
+        try { prevActive.focus({ preventScroll: true }); } catch (_) {
+          try { prevActive.focus(); } catch (_) {}
+        }
+      }
+      if (selection) {
+        const connected = (node) => !!node && (typeof node.isConnected === 'boolean' ? node.isConnected : document.contains(node));
+        const restoreRanges = () => {
+          try { selection.removeAllRanges(); } catch (_) {}
+          for (const range of ranges) {
+            try {
+              if (connected(range.startContainer) && connected(range.endContainer)) selection.addRange(range);
+            } catch (_) {}
+          }
+        };
+        try {
+          if (domSel && connected(domSel.anchorNode) && connected(domSel.focusNode)) {
+            if (typeof selection.setBaseAndExtent === 'function') {
+              selection.setBaseAndExtent(domSel.anchorNode, domSel.anchorOffset, domSel.focusNode, domSel.focusOffset);
+            } else if (typeof selection.collapse === 'function' && typeof selection.extend === 'function') {
+              selection.collapse(domSel.anchorNode, domSel.anchorOffset);
+              selection.extend(domSel.focusNode, domSel.focusOffset);
+            } else {
+              restoreRanges();
+            }
+          } else if (domSel) {
+            try { selection.removeAllRanges(); } catch (_) {}
+          } else {
+            restoreRanges();
+          }
+        } catch (_) {
+          restoreRanges();
+        }
+      }
+      if (prevActive && fieldSel && typeof prevActive.setSelectionRange === 'function') {
+        try { prevActive.setSelectionRange(fieldSel.start, fieldSel.end, fieldSel.dir || 'none'); } catch (_) {}
+      }
+      if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
+        try { window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' }); } catch (_) {}
+      }
+    }
+    return copied;
+  };
   document.querySelectorAll('.copy-btn').forEach(btn => {
+    const renderCopyState = () => {
+      const state = btn.dataset.copyState || 'idle';
+      if (state === 'idle') {
+        btn.textContent = copyText('copy.btn');
+        btn.classList.remove('copied', 'failed');
+        btn.setAttribute('data-i18n', 'copy.btn');
+      } else {
+        const copied = state === 'copied';
+        btn.textContent = copyText(copied ? 'copy.done' : 'copy.fail');
+        btn.classList.toggle('copied', copied);
+        btn.classList.toggle('failed', !copied);
+        btn.removeAttribute('data-i18n');
+      }
+      if (copyStatus) {
+        copyStatus.textContent = '';
+        if (state !== 'idle') {
+          copyStatus.textContent = copyText(state === 'copied' ? 'copy.announceCopied' : 'copy.announceFailed');
+        }
+      }
+    };
+    btn.dataset.copyState = 'idle';
+    document.addEventListener('seq-language-changed', renderCopyState);
     btn.addEventListener('click', async () => {
       const text = btn.getAttribute('data-copy');
+      const seq = (btn._copySeq || 0) + 1;
+      btn._copySeq = seq;
+      clearTimeout(btn._t);
+      const isCurrent = () => btn._copySeq === seq;
+      let copied = false;
       try {
-        await navigator.clipboard.writeText(text);
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(text);
+          if (!isCurrent()) return;
+          copied = true;
+        }
       } catch (_) {
-        const ta = document.createElement('textarea');
-        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); } catch (_) {}
-        document.body.removeChild(ta);
+        if (!isCurrent()) return;
+        copied = false;
       }
-      const lang = document.documentElement.lang || 'en';
-      const done = (I18N[lang] && I18N[lang]['copy.done']) || 'Copied!';
-      const label = (I18N[lang] && I18N[lang]['copy.btn']) || 'Copy';
-      btn.textContent = done;
-      btn.classList.add('copied');
-      btn.removeAttribute('data-i18n');
+      if (!isCurrent()) return;
+      if (!copied) {
+        copied = copyFallback(text);
+      }
+      if (!isCurrent()) return;
+      btn.dataset.copyState = copied ? 'copied' : 'failed';
+      renderCopyState();
       clearTimeout(btn._t);
       btn._t = setTimeout(() => {
-        btn.textContent = label;
-        btn.classList.remove('copied');
-        btn.setAttribute('data-i18n', 'copy.btn');
+        if (btn._copySeq !== seq) return;
+        btn.dataset.copyState = 'idle';
+        renderCopyState();
       }, 1600);
     });
   });
 
   // === FAQ accordion ===
+  const syncOpenFaqHeights = () => {
+    document.querySelectorAll('.faq-item.open .faq-a').forEach(a => {
+      a.style.maxHeight = a.scrollHeight + 'px';
+    });
+  };
   document.querySelectorAll('.faq-item').forEach(item => {
     const q = item.querySelector('.faq-q');
     const a = item.querySelector('.faq-a');
@@ -2237,11 +2483,8 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       a.style.maxHeight = open ? a.scrollHeight + 'px' : '0';
     });
   });
-  window.addEventListener('resize', () => {
-    document.querySelectorAll('.faq-item.open .faq-a').forEach(a => {
-      a.style.maxHeight = a.scrollHeight + 'px';
-    });
-  });
+  window.addEventListener('resize', syncOpenFaqHeights);
+  document.addEventListener('seq-language-changed', syncOpenFaqHeights);
 
   // === Changelog older versions accordion toggle ===
   const changelogToggle = document.getElementById('changelogToggle');
@@ -2273,7 +2516,12 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       }
     });
 
-    document.addEventListener('seq-language-changed', updateChangelogLabel);
+    document.addEventListener('seq-language-changed', () => {
+      updateChangelogLabel();
+      if (changelogToggle.getAttribute('aria-expanded') === 'true') {
+        olderReleases.style.maxHeight = (olderReleases.scrollHeight + 30) + 'px';
+      }
+    });
   }
 
   // === Live GitHub stars + latest version ===
@@ -2300,24 +2548,48 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
     return highlights.join(' · ') || 'Release notes available on GitHub.';
   };
 
+  const CHANGELOG_TAG_KEYS = {
+    'v1.5.1': 'changelog.v151',
+    'v1.5.0': 'changelog.v150',
+    'v1.4.7': 'changelog.v147',
+    'v1.4.6': 'changelog.v146',
+    'v1.4.4': 'changelog.v144',
+    'v1.4.0': 'changelog.v140',
+    'v1.3.0': 'changelog.v130',
+    'v1.2.0': 'changelog.v120',
+    'v1.0.7': 'changelog.v107',
+    'v1.0.6': 'changelog.v106',
+    'v1.0.5': 'changelog.v105',
+    'v1.0.0': 'changelog.v100'
+  };
+
   const renderReleaseItem = release => {
     const item = document.createElement('div');
     item.className = 'cl-item';
     const version = document.createElement('div');
     version.className = 'cl-ver';
-    const tag = document.createElement('h4');
+    const tag = document.createElement('h3');
     tag.textContent = release.tag_name;
     const date = document.createElement('span');
     date.className = 'cl-date';
     date.textContent = release.published_at.slice(0, 10);
     const summary = document.createElement('p');
-    summary.textContent = releaseSummary(release.body || '');
+    const lang = document.documentElement.lang || 'en';
+    const key = CHANGELOG_TAG_KEYS[String(release.tag_name || '')];
+    const localized = lang !== 'en' && key && I18N[lang] && I18N[lang][key];
+    if (localized) {
+      summary.innerHTML = localized;
+    } else {
+      summary.textContent = releaseSummary(release.body || '');
+    }
     version.append(tag, date);
     item.append(version, summary);
     return item;
   };
 
+  let lastReleases = null;
   const renderRecentReleases = releases => {
+    lastReleases = releases;
     const container = document.getElementById('recentReleases');
     const olderContainer = document.getElementById('olderReleasesList');
     if (!container) return;
@@ -2331,6 +2603,9 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
       }
     }
   };
+  document.addEventListener('seq-language-changed', () => {
+    if (lastReleases) renderRecentReleases(lastReleases);
+  });
 
   fetch('https://api.github.com/repos/denzam/SystemEQ-for-Mac/releases/latest')
     .then(response => {
@@ -2363,6 +2638,7 @@ brew install --cask denzam/systemeq/systemeq</code></pre></div>
     .catch(() => {});
 </script>
 
+<script defer src="eq-waves.js"></script>
 <script defer src="download-stats.js"></script>
 
 <script data-goatcounter="https://systemeqformac.goatcounter.com/count"
