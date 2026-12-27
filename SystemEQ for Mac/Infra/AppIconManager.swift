@@ -63,15 +63,19 @@ public final class AppIconManager: ObservableObject {
     }
 
     func localizedIcon(for language: AppLanguage) -> NSImage? {
-        let name = switch language {
+        let name: String? = switch language {
         case .english:
             "AppIcon_EN"
         case .italian:
             "AppIcon_IT"
         case .ukrainian:
             "AppIcon_UK"
+        case .chinese:
+            // No dedicated Simplified Chinese icon asset yet: fall back to the default app icon.
+            nil
         }
 
+        guard let name else { return nil }
         return imageProvider(name)
     }
 }

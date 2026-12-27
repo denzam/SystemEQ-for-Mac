@@ -30,6 +30,18 @@ final class LocalizationManagerTests: XCTestCase {
         XCTAssertEqual(EnglishTranslations.strings.count, LocalizedString.allCases.count)
         XCTAssertEqual(ItalianTranslations.strings.count, LocalizedString.allCases.count)
         XCTAssertEqual(UkrainianTranslations.strings.count, LocalizedString.allCases.count)
+        XCTAssertEqual(ChineseTranslations.strings.count, LocalizedString.allCases.count)
+        for (key, value) in ChineseTranslations.strings {
+            XCTAssertFalse(
+                value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                "Empty Simplified Chinese translation for \(key)"
+            )
+        }
+    }
+
+    func testSimplifiedChineseTranslationLookup() {
+        XCTAssertEqual(LocalizedString.language.translate(in: .chinese), "语言")
+        XCTAssertEqual(LocalizedString.mainWindowTitle.translate(in: .chinese), "SystemEQ for Mac")
     }
 
     func testBasicTranslationLookup() {

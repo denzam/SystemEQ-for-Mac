@@ -13,7 +13,7 @@
 [![Website](https://img.shields.io/badge/website-denzam.github.io-black)](https://denzam.github.io/SystemEQ-for-Mac/)
 [![Завантаження програми (DMG і ZIP)](https://denzam.github.io/SystemEQ-for-Mac/app-downloads.svg)](https://github.com/denzam/SystemEQ-for-Mac/releases)
 
-> 🇺🇦 Українська | 🇬🇧 [English](README.md) | 🇮🇹 [Italiano](README.it.md)
+> 🇺🇦 Українська | 🇬🇧 [English](README.md) | 🇮🇹 [Italiano](README.it.md) | 🇨🇳 [简体中文](README.zh.md)
 >
 > **[Перейти до встановлення](#встановлення)**
 
@@ -65,7 +65,7 @@
 - **Авто-пресет для кожного виводу** — За бажанням застосовує збережений пресет після зміни фізичного виходу
 - **Запускати при вході** — Необов’язковий Login Item macOS
 - **Ховати іконку з Dock** — За бажанням залишає керування лише в меню-барі
-- **Багатомовність** — Англійська, Італійська, Українська
+- **Багатомовність** — Англійська, Італійська, Українська, Спрощена китайська
 - **Теми оформлення** — System, Light, Dark і Vice Neon зі скляними вікнами
 
 ### Аудіодвигун

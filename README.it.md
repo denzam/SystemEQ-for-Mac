@@ -13,7 +13,7 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 [![Website](https://img.shields.io/badge/website-denzam.github.io-black)](https://denzam.github.io/SystemEQ-for-Mac/)
 [![Download dell’app (DMG e ZIP)](https://denzam.github.io/SystemEQ-for-Mac/app-downloads.svg)](https://github.com/denzam/SystemEQ-for-Mac/releases)
 
-> 🇮🇹 Italiano | 🇬🇧 [English](README.md) | 🇺🇦 [Українська](README.ua.md)
+> 🇮🇹 Italiano | 🇬🇧 [English](README.md) | 🇺🇦 [Українська](README.ua.md) | 🇨🇳 [简体中文](README.zh.md)
 >
 > **[Vai direttamente all’installazione](#installazione)**
 
@@ -65,7 +65,7 @@ dell'udito, strumenti per l'ambiente e visualizzatore in tempo reale. Nessun abb
 - **Cambio preset automatico per uscita** — Facoltativamente riapplica il preset salvato quando cambi uscita fisica
 - **Avvia al login** — Login Item opzionale di macOS
 - **Nascondi icona dal Dock** — Mantiene il controllo nella barra dei menu
-- **Multilingua** — Inglese, Italiano, Ucraino
+- **Multilingua** — Inglese, Italiano, Ucraino, Cinese semplificato
 - **Temi dell’interfaccia** — System, Light, Dark e Vice Neon con finestre in stile glass
 
 ### Motore audio
