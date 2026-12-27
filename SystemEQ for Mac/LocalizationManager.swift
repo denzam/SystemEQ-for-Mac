@@ -14,6 +14,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable {
     case english = "en"
     case italian = "it"
     case ukrainian = "uk"
+    case chinese = "zh-Hans"
 
     public var id: String {
         rawValue
@@ -24,6 +25,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable {
         case .english: "English"
         case .italian: "Italiano"
         case .ukrainian: "Українська"
+        case .chinese: "简体中文"
         }
     }
 
@@ -32,6 +34,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable {
         case .english: "🇬🇧"
         case .italian: "🇮🇹"
         case .ukrainian: "🇺🇦"
+        case .chinese: "🇨🇳"
         }
     }
 }
@@ -719,12 +722,14 @@ private enum LocalizationData {
             let en = EnglishTranslations.strings
             let it = ItalianTranslations.strings
             let uk = UkrainianTranslations.strings
+            let zh = ChineseTranslations.strings
 
             for key in LocalizedString.allCases {
                 var entry: [AppLanguage: String] = [:]
                 if let s = en[key] { entry[.english] = s }
                 if let s = it[key] { entry[.italian] = s }
                 if let s = uk[key] { entry[.ukrainian] = s }
+                if let s = zh[key] { entry[.chinese] = s }
                 dict[key] = entry
             }
             _translations = dict

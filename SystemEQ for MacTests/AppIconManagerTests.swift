@@ -12,20 +12,25 @@ final class AppIconManagerTests: XCTestCase {
         let manager = AppIconManager.shared
 
         for language in AppLanguage.allCases {
-            let icon = manager.localizedIcon(for: language)
+            let icon = manager.icon(for: language)
             XCTAssertNotNil(icon, "Icon should not be nil for \(language.displayName)")
             if let image = icon {
                 XCTAssertGreaterThan(image.size.width, 0, "Icon width should be positive for \(language.displayName)")
                 XCTAssertGreaterThan(image.size.height, 0, "Icon height should be positive for \(language.displayName)")
             }
         }
+
+        // Simplified Chinese has no dedicated icon asset yet and uses the default app icon fallback.
+        XCTAssertNil(manager.localizedIcon(for: .chinese))
     }
 
     func testApplyIconUsesRequestedLanguageImage() {
+        let fallback = NSImage(size: NSSize(width: 128, height: 128))
         let images = [
             "AppIcon_EN": NSImage(size: NSSize(width: 16, height: 16)),
             "AppIcon_IT": NSImage(size: NSSize(width: 32, height: 32)),
-            "AppIcon_UK": NSImage(size: NSSize(width: 64, height: 64))
+            "AppIcon_UK": NSImage(size: NSSize(width: 64, height: 64)),
+            NSImage.applicationIconName: fallback
         ]
         var applied: [NSImage?] = []
         let manager = AppIconManager(
@@ -36,10 +41,11 @@ final class AppIconManagerTests: XCTestCase {
         for language in AppLanguage.allCases {
             manager.applyIcon(for: language)
         }
-        XCTAssertEqual(applied.count, 3)
+        XCTAssertEqual(applied.count, 4)
         XCTAssertTrue(applied[0] === images["AppIcon_EN"])
         XCTAssertTrue(applied[1] === images["AppIcon_IT"])
         XCTAssertTrue(applied[2] === images["AppIcon_UK"])
+        XCTAssertTrue(applied[3] === fallback)
     }
 
     func testMissingLanguageAssetDoesNotMasqueradeAsLocalizedAsset() {

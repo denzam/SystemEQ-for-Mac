@@ -14,7 +14,7 @@ no telemetry.
 [![Website](https://img.shields.io/badge/website-denzam.github.io-black)](https://denzam.github.io/SystemEQ-for-Mac/)
 [![Application downloads (DMG and ZIP)](https://denzam.github.io/SystemEQ-for-Mac/app-downloads.svg)](https://github.com/denzam/SystemEQ-for-Mac/releases)
 
-> 🇬🇧 English | 🇺🇦 [Українська](README.ua.md) | 🇮🇹 [Italiano](README.it.md)
+> 🇬🇧 English | 🇺🇦 [Українська](README.ua.md) | 🇮🇹 [Italiano](README.it.md) | 🇨🇳 [简体中文](README.zh.md)
 >
 > **[Jump to installation](#installation)**
 
@@ -66,7 +66,7 @@ no telemetry.
 - **Auto-Switch Preset per Output** — Optionally re-apply the saved preset when you change physical output devices
 - **Launch at Login** — Optional macOS login item
 - **Menu Bar Mode** — Optionally hide the Dock icon while keeping the menu bar control
-- **Multi-language** — English, Italian, Ukrainian
+- **Multi-language** — English, Italian, Ukrainian, Simplified Chinese
 - **Appearance themes** — System, Light, Dark and Vice Neon, with glass-style windows
 
 ### Audio Engine

@@ -4,6 +4,11 @@ All notable changes to SystemEQ for Mac are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Simplified Chinese (`zh-Hans`) interface language, contributed by @clear-train. Select it in Settings → Language; English remains the default and existing language choices are preserved.
+
 ## [1.5.1] — 2026-12-12
 
 ### Added
